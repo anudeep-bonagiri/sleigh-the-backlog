@@ -56,7 +56,8 @@ async function readJson(url: string): Promise<any> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
-      return r.ok ? await r.json() : null;
+      // Records are public: a home folder path (/Users/<name>, /home/<name>) never reaches a page.
+      return r.ok ? JSON.parse((await r.text()).replace(/\/(?:Users|home)\/[^/\s"\\]+/g, '~')) : null;
     } catch {
       // timed out or failed: try once more, then give up on this record
     }
