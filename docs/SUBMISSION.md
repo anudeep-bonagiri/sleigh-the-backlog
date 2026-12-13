@@ -75,7 +75,8 @@ The "Run a scan on the demo shop" button on the site submits this input. A push 
 2. Click "Run a scan on the demo shop". The page answers with the new run id. The limit is one scan per 5 minutes for all visitors together. If the page asks you to wait, use the finished run in the list.
 3. Open the run. The steps across the top fill in as the run moves: Boot copy, Attack, Fix, Re-attack, Review, Pull request. The page refreshes itself while the run is moving.
 4. On the Findings tab, each finding shows the request, what came back before the fix and after it, and the buttons "Open draft pull request" and "Open Preview".
-5. Optional check by hand. Open https://elf-orders.vercel.app/api/admin/export signed out. That request is attack A2. Then open the same path on the Preview of the A2 fix.
+5. Open the Map tab. It draws every hole on one line, from the route that leaked and the data at risk, through the fix and the re-attack, to its pull request, with the Board tasks of each step under it.
+6. Optional check by hand. Open https://elf-orders.vercel.app/api/admin/export signed out. That request is attack A2. Then open the same path on the Preview of the A2 fix.
 
 A new scan needs our worker, which runs on our laptop during the event. Holes that already have an open draft pull request are not filed again, so a new scan of `main` finds the three holes but does not open new pull requests for them while #4 to #6 are open.
 
@@ -102,7 +103,7 @@ YouTube, Unlisted. Length: [MEASURE: length of the final video, limit 3:00].
 
 **Best use of Vercel Board.** Timestamp: [MEASURE: start of the Board shot in the final video].
 
-The chain starts at intake. Our site posts a scan task when the deploy webhook arrives. The `scanner` profile claims it and hands off by filing one plan per hole: a fix task, a review task that needs the fix, and a publish task that needs the review. Each step is claimed by its own profile (`fixer`, `reviewer`, `publisher`) only when the step before it is complete, and each completes with a result the next one uses: "held in round 1 at <sha> on <branch>", then the reviewer's verdict with a `verdict=pass` label and a check mark on the fixer's reply, then the draft pull request link and its Preview. The scan thread carries `found=3` and `fixed=3` labels. The owner inspects all of it in the `factory-security` channel, and steers by replying: "yes" approves a blocked review, any other text starts a new try with that note. The same steps are public on the run page, under Activity.
+The chain starts at intake. Our site posts a scan task when the deploy webhook arrives. The `scanner` profile claims it and hands off by filing one plan per hole: a fix task, a review task that needs the fix, and a publish task that needs the review. Each step is claimed by its own profile (`fixer`, `reviewer`, `publisher`) only when the step before it is complete, and each completes with a result the next one uses: "held in round 1 at <sha> on <branch>", then the reviewer's verdict with a `verdict=pass` label and a check mark on the fixer's reply, then the draft pull request link and its Preview. The scan thread carries `found=3` and `fixed=3` labels. The owner inspects all of it in the `factory-security` channel, and steers by replying: "yes" approves a blocked review, any other text starts a new try with that note. The same steps are public on the run page, under Activity, and the Map tab draws each hole's chain from route to pull request with its fix, review and publish task ids.
 
 **Best use of Factory Primitives.** Timestamp: [MEASURE: start of the Droid fix shot in the final video].
 
