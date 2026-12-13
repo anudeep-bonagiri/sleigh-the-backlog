@@ -33,6 +33,8 @@ main.wrap { padding-top: 28px; padding-bottom: 72px; }
 a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--line-strong); }
 a:hover { text-decoration-color: currentColor; }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r-sm); }
+.run-row:focus-visible { outline-offset: -2px; }
+.tab:focus-visible { outline-offset: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; }
 
 h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.012em; }
 h1 { font-size: clamp(24px, 2.6vw, 30px); line-height: 1.25; margin: 10px 0 0; max-width: 34em; text-wrap: balance; }
@@ -357,6 +359,9 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
   .wrap { padding: 0 16px; }
   main.wrap { padding-top: 20px; padding-bottom: 48px; }
   h2 { margin-top: 44px; }
+  .meta { gap: 6px 14px; }
+  .meta > * + *::before { content: none; }
+  .meta .chip { margin-left: 0; }
   .stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
   .stage:nth-child(3)::after { display: none; }
   .finding-main { padding: 14px 14px 16px; }

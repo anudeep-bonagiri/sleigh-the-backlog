@@ -23,7 +23,7 @@ export const SAMPLES: Sample[] = [
   {
     id: runIdOf(askedSample, 'sample-asked'),
     label: 'one fix did not hold after 3 rounds',
-    note: 'Written by hand in the shape of a live run, to show what happens when a fix does not hold. No Droid wrote these fixes and none of its links exist.',
+    note: 'Written by hand in the shape of a live run, to show what happens when a fix does not hold. No Factory Droid wrote these fixes and none of its links exist.',
     events: askedSample,
     listed: true,
   },
