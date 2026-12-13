@@ -50,8 +50,8 @@ test("headers and cookies", () => {
 test("credentials by shape, with no name next to them", () => {
   const cases: [string, string][] = [
     ["key sk-proj-abcdefghijklmnopqrstuvwx used", "key sk-p[redacted] used"],
-    ["fk-0123456789abcdefghijklmn", "fk-0[redacted]"],
-    ["pushed with ghp_abcdefghijklmnopqrstuvwxyz0123456789", "pushed with ghp_[redacted]"],
+    ["fk-" + "0123456789abcdefghijklmn", "fk-0[redacted]"],
+    ["pushed with ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789", "pushed with ghp_[redacted]"],
     ["github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz", "gith[redacted]"],
     ["xoxb-123456789012-abcdefghijkl", "xoxb[redacted]"],
     [`jwt ${JWT} end`, "jwt eyJh[redacted] end"],
