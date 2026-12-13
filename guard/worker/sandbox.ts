@@ -6,9 +6,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { addSecret } from '../attacks/redact.ts';
 import { config } from './config.ts';
 import { effect, isLive, log } from './effects.ts';
-import { execOk } from './exec.ts';
+import { exec, execOk } from './exec.ts';
 
 export interface Target {
   url: string;
@@ -18,6 +19,22 @@ export interface Target {
   timings?: Record<string, number>;
   stop(): Promise<void>;
 }
+
+// The copy itself did not install, build or start. That says something about the code that was booted,
+// not about the infrastructure, so the caller can record it and go on (a fix gets another round).
+export class BootFailed extends Error {
+  readonly phase: 'install' | 'build' | 'start';
+  /** The end of the command output, when there is one. Raw: redact it before it leaves the process. */
+  readonly logTail: string;
+  constructor(phase: 'install' | 'build' | 'start', what: string, logTail: string) {
+    super(logTail ? `${what}: ${logTail}` : what);
+    this.name = 'BootFailed';
+    this.phase = phase;
+    this.logTail = logTail || what;
+  }
+}
+
+const TAIL = 1500;
 
 async function waitFor200(url: string, timeoutMs: number): Promise<void> {
   const end = Date.now() + timeoutMs;
@@ -51,6 +68,7 @@ async function bootSandbox(ref: string): Promise<Target> {
     async () => {
       const { Sandbox } = await import('@vercel/sandbox');
       const token = (await execOk('gh', ['auth', 'token'], { timeoutMs: 30_000 })).trim();
+      addSecret(token); // never in a record, a post or a prompt, even if an error text carries it
       const timings: Record<string, number> = {};
       const t0 = Date.now();
       let mark = t0;
@@ -81,11 +99,11 @@ async function bootSandbox(ref: string): Promise<Target> {
         );
       };
       try {
-        const step = async (label: string, cmd: string, args: string[], timeoutMs: number) => {
+        const step = async (label: 'install' | 'build', cmd: string, args: string[], timeoutMs: number) => {
           const r = await sandbox.runCommand({ cmd, args, cwd: appDir, timeoutMs });
           if (r.exitCode !== 0) {
             const out = await r.output('both').catch(() => '');
-            throw new Error(`sandbox ${cmd} ${args.join(' ')} exited ${r.exitCode}: ${out.slice(-800)}`);
+            throw new BootFailed(label, `sandbox ${cmd} ${args.join(' ')} exited ${r.exitCode}`, out.slice(-TAIL));
           }
           lap(label);
           log(`sandbox ${cmd} ${args.join(' ')} ok in ${timings[label]}s`);
@@ -94,7 +112,9 @@ async function bootSandbox(ref: string): Promise<Target> {
         await step('build', 'npm', ['run', 'build'], 8 * 60_000);
         await sandbox.runCommand({ cmd: 'npm', args: ['start', '--', '-p', '3000'], cwd: appDir, detached: true });
         const url = sandbox.domain(3000);
-        await waitFor200(url, 120_000);
+        await waitFor200(url, 120_000).catch((e: Error) => {
+          throw new BootFailed('start', `sandbox npm start: ${e.message}`, '');
+        });
         lap('start');
         timings.total = secs(Date.now() - t0);
         log(`sandbox up at ${url} (create ${timings.create}s, install ${timings.install}s, build ${timings.build}s, start ${timings.start}s, total ${timings.total}s)`);
@@ -114,14 +134,23 @@ async function bootLocal(dir: string): Promise<Target> {
   const port = nextPort++;
   log(`local boot ${dir} on :${port}`);
   const hasLock = existsSync(join(dir, 'package-lock.json'));
-  await execOk('npm', hasLock ? ['ci', '--no-audit', '--no-fund'] : ['install', '--no-audit', '--no-fund'], { cwd: dir, timeoutMs: 300_000 });
-  await execOk('npm', ['run', 'build'], { cwd: dir, timeoutMs: 300_000 });
+  const step = async (phase: 'install' | 'build', args: string[]) => {
+    const r = await exec('npm', args, { cwd: dir, timeoutMs: 300_000 });
+    if (r.code !== 0) throw new BootFailed(phase, `npm ${args.join(' ')} exited ${r.code}`, `${r.stdout}\n${r.stderr}`.trim().slice(-TAIL));
+  };
+  await step('install', hasLock ? ['ci', '--no-audit', '--no-fund'] : ['install', '--no-audit', '--no-fund']);
+  await step('build', ['run', 'build']);
   const child: ChildProcess = spawn('npm', ['start', '--', '-p', String(port)], {
     cwd: dir,
     env: { ...process.env, PORT: String(port) },
     detached: true,
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  // The end of the server's output, kept for the case where it never answers.
+  let out = '';
+  const keep = (d: Buffer) => { out = (out + d.toString()).slice(-TAIL); };
+  child.stdout?.on('data', keep);
+  child.stderr?.on('data', keep);
   const stop = async () => {
     try { if (child.pid) process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
   };
@@ -130,7 +159,7 @@ async function bootLocal(dir: string): Promise<Target> {
     await waitFor200(url, 90_000);
   } catch (e) {
     await stop();
-    throw e;
+    throw new BootFailed('start', `npm start: ${(e as Error).message}`, out.trim());
   }
   return { url, where: 'local-boot', stop };
 }

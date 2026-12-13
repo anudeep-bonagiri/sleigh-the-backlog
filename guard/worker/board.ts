@@ -7,6 +7,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { redact } from '../attacks/redact.ts';
 import { config } from './config.ts';
 import { isLive, log, showArgv } from './effects.ts';
 import { exec } from './exec.ts';
@@ -177,6 +178,20 @@ class DryBoard implements Board {
   async fail(id: string, reason: string, as: Role) { this.show(argv.fail(id, reason, as)); }
 }
 
+// Every text that goes to the Board passes redact() here, for the real and the dry board alike, so the
+// dry log shows what would be posted. Labels are ids and refs, never app text, and stay as they are.
+function redacting(b: Board): Board {
+  return {
+    claimNext: (step, as, wait) => b.claimNext(step, as, wait),
+    createTask: (title, body, labels, as, key) => b.createTask(redact(title), redact(body), labels, as, key),
+    reply: (id, text, as, attach) => b.reply(id, redact(text), as, attach),
+    renew: (id, as) => b.renew(id, as),
+    complete: (id, result, as) => b.complete(id, redact(result), as),
+    block: (id, q, as) => b.block(id, redact(q), as),
+    fail: (id, reason, as) => b.fail(id, redact(reason), as),
+  };
+}
+
 export function makeBoard(seed: { labels: Record<string, string>; text: string }): Board {
-  return isLive('board') ? new CliBoard() : new DryBoard(seed);
+  return redacting(isLive('board') ? new CliBoard() : new DryBoard(seed));
 }

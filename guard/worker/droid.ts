@@ -72,6 +72,7 @@ import {
   type SystemPromptConfig,
   type ToolInfo,
 } from '@factory/droid-sdk/node';
+import { addSecret } from '../attacks/redact.ts';
 import { config, reloadFactoryKey } from './config.ts';
 import { isLive, log } from './effects.ts';
 import type { FixResult, ReviewResult, Verdict } from './types.ts';
@@ -179,6 +180,7 @@ function ensureDroid() {
       'FACTORY_API_KEY is missing. Add it to guard/.env.local (from app.factory.ai/settings/api-keys). The fixer and reviewer cannot run without it.',
     );
   }
+  addSecret(config.factoryApiKey); // the shared redact() then removes it from every record, post and prompt
   if (configured) return;
   const droid: DroidConfig = { apiKey: config.factoryApiKey };
   const execPath = (process.env.GUARD_DROID_PATH ?? '').trim();
