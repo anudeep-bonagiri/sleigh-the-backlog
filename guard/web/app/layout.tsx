@@ -1,8 +1,13 @@
 import type { Metadata, Viewport } from 'next';
+import { Familjen_Grotesk, IBM_Plex_Mono } from 'next/font/google';
 import Link from 'next/link';
 import { NAME, TAGLINE } from '@/lib/brand';
 import { TARGET } from './site';
 import './globals.css';
+
+// Familjen Grotesk for all text. IBM Plex Mono only for requests, statuses, ids, code and diffs.
+const sans = Familjen_Grotesk({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
+const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap', variable: '--font-mono' });
 
 export const metadata: Metadata = {
   title: NAME,
@@ -13,7 +18,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <header className="site-head">
           <div className="wrap">
