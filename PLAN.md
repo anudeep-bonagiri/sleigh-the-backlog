@@ -2,11 +2,11 @@
 
 Submit by **5:45 PM PT** on https://community.vercel.com/hackathons/sleigh-the-backlog/rules
 Guide: https://sleigh-backlog-deck.vercel.app/guide. Setup state: `SETUP.md` (owned by the setup session).
-Product name: **[Name]** until picked. Code names: `elf-orders` (sample app), `guard` (the factory).
+Product name: **Riposte** until picked. Code names: `elf-orders` (sample app), `guard` (the factory).
 
 ## 1. What we are building, in one paragraph
 
-Every time a Vercel app deploys, [Name] boots a copy of it in a Vercel Sandbox and runs a fixed set of
+Every time a Vercel app deploys, Riposte boots a copy of it in a Vercel Sandbox and runs a fixed set of
 real attacks against the copy. Each attack that gets in becomes a task on a private Vercel Board channel.
 A Factory Droid (Droid SDK, edit-only tools) claims the task and writes the smallest fix. A second,
 read-only Droid reviews the diff against the attack evidence. Then plain code, not a model, attacks the
@@ -221,7 +221,7 @@ Done when: the site works signed out and shows a real run.
 | 1:00 to 1:30 | Droid fix, re-attack still gets in through the other path (page or API), round 2, re-attack blocked, smoke still green, reviewer PASS on the evidence. |
 | 1:30 to 2:15 | Board thread: diff, before/after, Preview. Draft PR. The owner merges on GitHub. |
 | 2:15 to 2:45 | `bad-change` deploy caught with no hands. Measured numbers. |
-| 2:45 to 3:00 | "[Name] attacks every deploy, so you don't find out from a leak." |
+| 2:45 to 3:00 | "Riposte attacks every deploy, so you don't find out from a leak." |
 
 Only claim what the run records show. If round 1 never misses in practice, say "the re-attack is what
 decides", not that it caught a miss.

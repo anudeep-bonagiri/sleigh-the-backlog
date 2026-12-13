@@ -1,10 +1,10 @@
-# [Name]: submission text
+# Riposte: submission text
 
 Sleigh the Backlog (Vercel x Factory), Dec 13 2026. Each section below is one field of the form, ready to paste. Text in square brackets still needs a value. The last section is a checklist for the team and does not go in the form.
 
 ## Elevator line
 
-Every time a web app deploys on Vercel, [Name] boots a copy of it in a Vercel Sandbox and attacks the copy. Each attack that gets in becomes a plan on Vercel Board: a fix task for a Factory Droid, a review task for a second Droid, and a publish task. A fix ships only after the same attack fails against a fresh build of it, and it reaches the owner as a draft pull request with the before and after evidence.
+Every time a web app deploys on Vercel, Riposte boots a copy of it in a Vercel Sandbox and attacks the copy. Each attack that gets in becomes a plan on Vercel Board: a fix task for a Factory Droid, a review task for a second Droid, and a publish task. A fix ships only after the same attack fails against a fresh build of it, and it reaches the owner as a draft pull request with the before and after evidence.
 
 ## Team roster
 
@@ -12,7 +12,7 @@ Every time a web app deploys on Vercel, [Name] boots a copy of it in a Vercel Sa
 
 ## What we built today
 
-[Name] is a deploy-time security factory. We wrote it today, starting from an empty repo. It has four parts.
+Riposte is a deploy-time security factory. We wrote it today, starting from an empty repo. It has four parts.
 
 - `guard/attacks`: the attack suite and the normal-flow checks. Plain TypeScript, no model calls. Four attacks (A1 to A4) and five checks of the app's normal flows. It refuses to send a request to any host outside its allowlist.
 - `guard/worker`: the loop. It claims Board tasks, boots the app in a Vercel Sandbox, runs the two Droid sessions, re-attacks every fix and opens draft pull requests.
@@ -26,7 +26,7 @@ What happens on one deploy:
 3. The `fixer` profile claims the fix task. A Factory Droid session with read and edit tools only works in a git worktree on the branch `guard/<run>-<attack>` and returns a structured result. The worker commits the change.
 4. The worker boots that commit in a fresh Sandbox and runs the same attack and the same normal flows again. This check is plain code. If the attack still gets in or a flow broke, the same Droid session gets the new evidence and tries again, up to 3 rounds. A fix that holds completes the fix task with "held in round N at <sha> on <branch>".
 5. The `reviewer` profile claims the review task. A second Droid session with read-only tools checks the diff against the evidence and answers PASS, FAIL or BLOCKED. On PASS it labels the thread `verdict=pass` and completes. FAIL files the next try with its gaps as a note. BLOCKED asks the owner.
-6. The `publisher` profile claims the publish task, opens the draft pull request at once and completes with its link. When Vercel has built the branch's Preview, it posts that link in the same thread. [Name] never merges. A person merges on GitHub.
+6. The `publisher` profile claims the publish task, opens the draft pull request at once and completes with its link. When Vercel has built the branch's Preview, it posts that link in the same thread. Riposte never merges. A person merges on GitHub.
 7. The owner steers from the Board thread. A reply of "yes" on a blocked review approves it, and the publish task becomes ready. Any other reply starts a new try, with the reply passed to the fixer as a quoted note.
 
 Limits today:
@@ -46,7 +46,7 @@ Why this matters:
 - CVE-2025-48757: apps built on Lovable shipped without row level security, so anyone could read or write their tables.
 - The Tea app breach (July 2025) exposed about 72,000 images, including about 13,000 selfies and ID photos.
 
-With [Name] the owner does not have to find the hole first. They get a draft pull request with the evidence, and the merge stays their decision.
+With Riposte the owner does not have to find the hole first. They get a draft pull request with the evidence, and the merge stays their decision.
 
 ## Working deployment
 
@@ -125,7 +125,7 @@ A Droid produces a patch for the hole: a commit on `guard/<run>-<attack>` plus a
 - **Vercel Blob.** Stores the run records, one JSON file per step under `runs/<run>/`. The public run pages read them. Every string in a record is redacted before it is written. Files: `guard/worker/runs.ts`, `guard/web/lib/runs.ts`.
 - **Vercel Preview.** Gives the owner a running copy of each fix. Every pushed branch `guard/<run>-<attack>` gets a Preview. The publisher finds it through the Vercel API and posts it in the Board thread, and the run page links it. File: `guard/worker/git.ts`.
 - **Vercel Cron.** Keeps scans coming after today. A weekly job (Mondays, 16:00 UTC) calls `/api/cron/sweep`, which files a scan task. Files: `guard/web/vercel.json`, `guard/web/app/api/cron/sweep/route.ts`.
-- **Vercel hosting.** Serves both Next.js apps: the [Name] site in `guard/web` and `elf-orders`.
+- **Vercel hosting.** Serves both Next.js apps: the Riposte site in `guard/web` and `elf-orders`.
 
 ## Judging criteria and what proves each one
 
@@ -145,7 +145,7 @@ Impact in numbers, all read from run records:
 
 ## Before pasting (for the team, not for the form)
 
-1. Replace `[Name]`, `[roster]` and `[video link]`.
+1. Replace `Riposte`, `[roster]` and `[video link]`.
 2. Fill every `[MEASURE: ...]` from the final video. Delete a line that has no measurement behind it.
 3. Signed-out links. Open the run page, one pull request and one Preview in a private window. The `elf-orders` repo must be public, and its Previews must open without a Vercel login (they do today).
 4. State of `main`. "Expected result" and step 5 assume `main` of `elf-orders` still has holes A1 to A3, and that pull requests #4 to #6 are open. If one was merged, change the numbers.
