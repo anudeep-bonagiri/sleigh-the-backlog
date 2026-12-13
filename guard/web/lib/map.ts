@@ -157,9 +157,11 @@ function recheckNode(f: Finding): { recheck?: MapRow['recheck']; wait?: string }
   const ev = reviewerEv(f, c.round);
   const r = ev ? reviewOf(ev) : null;
   const review: Line =
-    !r || r.skipped
+    !r
       ? { tone: 'grey', text: 'reviewer agent: not reviewed yet' }
-      : { tone: r.verdict === 'PASS' ? 'green' : 'amber', text: `reviewer agent: ${reviewWord(r.verdict)}` };
+      : r.skipped
+        ? { tone: 'grey', text: 'reviewer agent: skipped' }
+        : { tone: r.verdict === 'PASS' ? 'green' : 'amber', text: `reviewer agent: ${reviewWord(r.verdict)}` };
   return { recheck: { code, review } };
 }
 
@@ -167,7 +169,8 @@ function prNode(f: Finding): PrNode {
   const ship = f.ship;
   if (ship?.pr) {
     const num = /\/pull\/(\d+)/.exec(ship.pr)?.[1];
-    return { num, href: ship.pr, real: ship.real, note: ship.real ? 'draft pull request' : 'stand-in, nothing was opened' };
+    if (!ship.real) return { real: false, status: { tone: 'green', text: 'Stand-in pull request' }, note: 'nothing was opened' };
+    return { num, href: ship.pr, real: true, note: 'draft pull request' };
   }
   if (ship) return { real: false, status: { tone: 'green', text: 'Task completed' }, note: 'no pull request link recorded' };
   switch (f.state) {
@@ -262,7 +265,7 @@ export function mapRows(t: Trace): MapRow[] {
 // ---------- the layout: fixed columns, a band of height per row ----------
 // x is in percent of the graph's width, y in px. The SVG uses the same units (viewBox 0 0 100 H,
 // preserveAspectRatio none, non-scaling strokes), so lines meet the HTML boxes at any desktop width.
-export const COL_W = [14, 12, 10.5, 8, 16, 15.5, 8.4];
+export const COL_W = [13.5, 11.5, 11, 8.4, 17.2, 14.4, 9.6];
 const GAP = (100 - COL_W.reduce((a, b) => a + b, 0)) / (COL_W.length - 1);
 export const COL_X = COL_W.map((_, i) => COL_W.slice(0, i).reduce((a, b) => a + b, 0) + i * GAP);
 

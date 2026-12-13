@@ -145,6 +145,7 @@ export function Graph({ rows, live }: { rows: MapRow[]; live: boolean }) {
           })}
         </div>
       </div>
+      <Legend rows={rows} />
     </div>
   );
 }
@@ -154,11 +155,12 @@ export function List({ rows, live }: { rows: MapRow[]; live: boolean }) {
   return (
     <ol className="smap-list">
       {rows.map((r) => {
+        const ran = r.result.kind !== 'not-tested'; // a check that did not run is drawn dashed
         const steps: { k: string; v: ReactNode; on: boolean }[] = [
           { k: r.routes.length > 1 ? 'Routes' : 'Route', v: r.routes.length ? r.routes.map((x) => <span key={x} className="smap-route">{x}</span>) : <span className="muted">not recorded</span>, on: true },
-          { k: 'Data at risk', v: <span className="smap-risk">{r.risk}</span>, on: true },
-          { k: 'Check', v: <CheckBox r={r} />, on: true },
-          { k: 'Result before', v: <Result r={r} />, on: r.result.kind !== 'not-tested' },
+          { k: 'Data at risk', v: <span className="smap-risk">{r.risk}</span>, on: ran },
+          { k: 'Check', v: <><span className="smap-title">{r.title}</span><span className="chips"><CheckChips id={r.check} /></span></>, on: ran },
+          { k: 'Result before', v: <Result r={r} />, on: ran },
         ];
         if (r.hole) {
           steps.push(
@@ -246,7 +248,7 @@ export function Legend({ rows }: { rows: MapRow[] }) {
   if (has('green')) items.push(['e-green', 'Fixed']);
   if (has('amber')) items.push(['e-amber', 'Needs you']);
   if (has('grey')) items.push(['e-grey', 'Did not get in']);
-  if (L.edges.some((e) => !e.reached)) items.push(['e-grey e-off', 'Not reached']);
+  if (L.edges.some((e) => !e.reached)) items.push(['e-grey e-off', 'Not reached or not tested']);
   if (!items.length) return null;
   return (
     <p className="smap-legend muted small" aria-label="What the line colours mean">

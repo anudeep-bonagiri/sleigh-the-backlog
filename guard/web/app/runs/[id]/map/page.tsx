@@ -11,7 +11,7 @@ import { SourceNotes } from '../../../run-view';
 import { TARGET } from '../../../site';
 import { StatusDot } from '../../../status';
 import { runStatus } from '../../../trace';
-import { Graph, Legend, List, Tasks } from './graph';
+import { Graph, List, Tasks } from './graph';
 import './map.css';
 
 export const dynamic = 'force-dynamic';
@@ -80,7 +80,6 @@ export default async function MapPage({ params }: { params: Promise<{ id: string
         <section className="smap" aria-label="Security map">
           <Graph rows={rows} live={live} />
           <List rows={rows} live={live} />
-          <Legend rows={rows} />
         </section>
       ) : (
         <p className="empty">
