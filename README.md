@@ -9,13 +9,13 @@ and a draft pull request. A person merges.
 
 ## Try it
 
-Live site: https://sleigh-guard.vercel.app. It works signed out.
+Live site: https://riposte-security.vercel.app. It works signed out.
 
 Sample input: the fake shop `elf-orders` at branch `main`, live at https://elf-orders.vercel.app. It has three
 seeded holes. A1: any signed-in user can read any order. A2: the admin export has no admin check. A3: the debug
 route returns a planted fake key.
 
-1. Open https://sleigh-guard.vercel.app and click "Scan now". The limit is one scan per 5 minutes for all
+1. Open https://riposte-security.vercel.app and click "Scan now". The limit is one scan per 5 minutes for all
    visitors together. If the page asks you to wait, use the run that is already listed.
 2. Click the run id next to "Latest run". Reload the page to see new steps.
 3. When a row says "Draft PR", open the pull request and the Preview linked in that row.
@@ -26,7 +26,7 @@ gets a "Draft PR" link. If no fix holds after 3 rounds, the row says "asked the 
 
 A run only moves while our worker is running. The worker runs on a laptop (see `PLAN.md` section 3). If your
 run shows 0 of 0 and a single "Deploy received" row, the worker has not claimed it yet. A run that finished:
-https://sleigh-guard.vercel.app/runs/[run-id]
+https://riposte-security.vercel.app/runs/[run-id]
 
 What to look at on the run page:
 

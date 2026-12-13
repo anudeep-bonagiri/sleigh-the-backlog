@@ -16,7 +16,7 @@ Riposte is a deploy-time security factory. We wrote it today, starting from an e
 
 - `guard/attacks`: the attack suite and the normal-flow checks. Plain TypeScript, no model calls. Four attacks (A1 to A4) and five checks of the app's normal flows. It refuses to send a request to any host outside its allowlist.
 - `guard/worker`: the loop. It claims Board tasks, boots the app in a Vercel Sandbox, runs the two Droid sessions, re-attacks every fix and opens draft pull requests.
-- `guard/web`: the public site at https://sleigh-guard.vercel.app. It receives the deploy webhook and shows every run. It has the "Run a scan on the demo shop" button.
+- `guard/web`: the public site at https://riposte-security.vercel.app. It receives the deploy webhook and shows every run. It has the "Run a scan on the demo shop" button.
 - `elf-orders`: a fake shop with seeded holes and fake data, in its own repo. It is the app we attack.
 
 What happens on one deploy:
@@ -50,11 +50,11 @@ With Riposte the owner does not have to find the hole first. They get a draft pu
 
 ## Working deployment
 
-https://sleigh-guard.vercel.app
+https://riposte-security.vercel.app
 
 It is public and needs no sign-in. Two more links:
 
-- One finished run: https://sleigh-guard.vercel.app/runs/r20261213-2215-afw9
+- One finished run: https://riposte-security.vercel.app/runs/r20261213-2215-afw9
 - The app it attacks: https://elf-orders.vercel.app (a fake shop with fake data, vulnerable on purpose)
 
 ## One sample input
@@ -71,18 +71,19 @@ The "Run a scan on the demo shop" button on the site submits this input. A push 
 
 ## Steps to try it
 
-1. Open https://sleigh-guard.vercel.app in a browser. No account is needed. The first card is one real finding from a live run, before and after.
+1. Open https://riposte-security.vercel.app in a browser. No account is needed. The first card is one real finding from a live run, before and after.
 2. Click "Run a scan on the demo shop". The page answers with the new run id. The limit is one scan per 5 minutes for all visitors together. If the page asks you to wait, use the finished run in the list.
 3. Open the run. The steps across the top fill in as the run moves: Boot copy, Attack, Fix, Re-attack, Review, Pull request. The page refreshes itself while the run is moving.
 4. On the Findings tab, each finding shows the request, what came back before the fix and after it, and the buttons "Open draft pull request" and "Open Preview".
 5. Open the Map tab. It draws every hole on one line, from the route that leaked and the data at risk, through the fix and the re-attack, to its pull request, with the Board tasks of each step under it.
-6. Optional check by hand. Open https://elf-orders.vercel.app/api/admin/export signed out. That request is attack A2. Then open the same path on the Preview of the A2 fix.
+6. Optional: https://riposte-security.vercel.app/tour walks through the latest run in 3D, one room per step, built from the same run records.
+7. Optional check by hand. Open https://elf-orders.vercel.app/api/admin/export signed out. That request is attack A2. Then open the same path on the Preview of the A2 fix.
 
 A new scan needs our worker, which runs on our laptop during the event. Holes that already have an open draft pull request are not filed again, so a new scan of `main` finds the three holes but does not open new pull requests for them while #4 to #6 are open.
 
 ## Expected result
 
-For `main` with its three holes, the finished run https://sleigh-guard.vercel.app/runs/r20261213-2215-afw9 shows:
+For `main` with its three holes, the finished run https://riposte-security.vercel.app/runs/r20261213-2215-afw9 shows:
 
 - The title "3 attacks got in. All 3 are fixed."
 - Scan done 31 seconds after the scan started, first fix held at 1.7 minutes, first draft pull request at 3.2 minutes, and all three in about 5 minutes. No person acted.
@@ -141,7 +142,7 @@ Impact in numbers, all read from run records:
 - After one run: 0 of 3 still get in, and 5 of 5 normal flows pass.
 - Time: the first draft pull request 3.2 minutes after the scan started, all three in about 5 minutes. No person acts before the merge.
 - Quality, over the five runs we measured: 15 holes found, 13 of 14 fixes held on the re-attack, 12 of them in round 1. No fix reached a pull request without holding.
-- Now possible: a teammate pushed the branch `bad-change`, which adds a new hole (A4, checkout trusts a client-sent price). Nobody started anything. The deploy webhook filed the scan, the scanner found all 4 holes, skipped the 3 that already had draft pull requests, and the fix for A4 held in round 1 with 6 of 6 normal flows. Draft pull request #7 opened 10.7 minutes after the deploy: https://sleigh-guard.vercel.app/runs/r20261213-2240-4f236f. One run record write hung for 5 of those minutes; writes now time out after 20 seconds.
+- Now possible: a teammate pushed the branch `bad-change`, which adds a new hole (A4, checkout trusts a client-sent price). Nobody started anything. The deploy webhook filed the scan, the scanner found all 4 holes, skipped the 3 that already had draft pull requests, and the fix for A4 held in round 1 with 6 of 6 normal flows. Draft pull request #7 opened 10.7 minutes after the deploy: https://riposte-security.vercel.app/runs/r20261213-2240-4f236f. One run record write hung for 5 of those minutes; writes now time out after 20 seconds.
 
 ## Before pasting (for the team, not for the form)
 
