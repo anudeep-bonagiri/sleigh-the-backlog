@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit",
     "sandbox:check": "tsx sandbox.ts",
     "droid:smoke": "tsx droid-smoke.ts",
-    "scan:live": "GUARD_LIVE=board,blob,sandbox tsx main.ts"
+    "scan:live": "GUARD_LIVE=board,blob,sandbox tsx main.ts",
+    "stats": "tsx stats.ts",
+    "stats:test": "node --import tsx --test stats.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

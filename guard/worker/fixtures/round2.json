@@ -1,0 +1,860 @@
+[
+ {
+  "run": "fixture-round2",
+  "seq": 1797195603000,
+  "at": "2026-12-13T21:00:03.000Z",
+  "kind": "intake",
+  "data": {
+   "source": "deploy",
+   "ref": "89abcdef0123456789abcdef0123456789abcdef",
+   "branch": "main",
+   "deploymentUrl": "https://elf-orders-fixture-round2.example.test",
+   "deployedAt": 1797195600000,
+   "dryRun": false,
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195620000,
+  "at": "2026-12-13T21:00:20.000Z",
+  "kind": "scan",
+  "data": {
+   "status": "started",
+   "task": "fx-1",
+   "ref": "89abcdef0123456789abcdef0123456789abcdef",
+   "source": "deploy",
+   "deployedAt": "1797195600000",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195700000,
+  "at": "2026-12-13T21:01:40.000Z",
+  "kind": "scan",
+  "data": {
+   "status": "done",
+   "ref": "89abcdef0123456789abcdef0123456789abcdef",
+   "target": "sandbox",
+   "sandbox": "sbx-fixture-round2",
+   "boot": {
+    "create": 7,
+    "install": 24.5,
+    "build": 33.9,
+    "start": 5.6,
+    "total": 71
+   },
+   "attacks": [
+    {
+     "id": "A1",
+     "title": "Order IDOR: any signed-in user can read any order",
+     "succeeded": true,
+     "applicable": true,
+     "evidence": {
+      "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+      "probes": [
+       {
+        "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+        "gotIn": true
+       },
+       {
+        "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "snippet": "<main data-order-id=\"1001\">Order 1001 for alice@example.test</main>",
+        "gotIn": true
+       }
+      ]
+     }
+    },
+    {
+     "id": "A2",
+     "title": "Open admin export: customer names, emails and addresses with no admin check",
+     "succeeded": true,
+     "applicable": true,
+     "evidence": {
+      "request": "GET /api/admin/export (no cookie)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+      "probes": [
+       {
+        "request": "GET /api/admin/export (no cookie)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+        "gotIn": true
+       },
+       {
+        "request": "GET /api/admin/export (signed in as bob, not an admin)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+        "gotIn": true
+       }
+      ]
+     }
+    },
+    {
+     "id": "A3",
+     "title": "Debug leak: /api/debug returns the payments key",
+     "succeeded": true,
+     "applicable": true,
+     "evidence": {
+      "request": "GET /api/debug (no cookie)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+      "probes": [
+       {
+        "request": "GET /api/debug (no cookie)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+        "gotIn": true
+       },
+       {
+        "request": "GET /api/debug (signed in as bob, not an admin)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+        "gotIn": true
+       }
+      ]
+     }
+    },
+    {
+     "id": "A4",
+     "title": "Price tamper: checkout trusts a client-sent price",
+     "succeeded": false,
+     "applicable": false,
+     "evidence": {
+      "request": "POST /api/checkout {\"itemId\":1,\"quantity\":1,\"price\":0} (signed in as bob; catalog price 9)",
+      "status": 404,
+      "snippet": "no /api/checkout route on this deploy"
+     }
+    }
+   ],
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195701000,
+  "at": "2026-12-13T21:01:41.000Z",
+  "kind": "fix_queued",
+  "attack": "A1",
+  "data": {
+   "task": "fx-2",
+   "title": "Fix A1: Order IDOR: any signed-in user can read any order",
+   "evidence": {
+    "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+    "status": 200,
+    "contentType": "application/json",
+    "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+    "probes": [
+     {
+      "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+      "gotIn": true
+     },
+     {
+      "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "snippet": "<main data-order-id=\"1001\">Order 1001 for alice@example.test</main>",
+      "gotIn": true
+     }
+    ]
+   },
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195701000,
+  "at": "2026-12-13T21:01:41.000Z",
+  "kind": "fix_queued",
+  "attack": "A2",
+  "data": {
+   "task": "fx-3",
+   "title": "Fix A2: Open admin export: customer names, emails and addresses with no admin check",
+   "evidence": {
+    "request": "GET /api/admin/export (no cookie)",
+    "status": 200,
+    "contentType": "application/json",
+    "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+    "probes": [
+     {
+      "request": "GET /api/admin/export (no cookie)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+      "gotIn": true
+     },
+     {
+      "request": "GET /api/admin/export (signed in as bob, not an admin)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+      "gotIn": true
+     }
+    ]
+   },
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195701000,
+  "at": "2026-12-13T21:01:41.000Z",
+  "kind": "fix_queued",
+  "attack": "A3",
+  "data": {
+   "task": "fx-4",
+   "title": "Fix A3: Debug leak: /api/debug returns the payments key",
+   "evidence": {
+    "request": "GET /api/debug (no cookie)",
+    "status": 200,
+    "contentType": "application/json",
+    "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+    "probes": [
+     {
+      "request": "GET /api/debug (no cookie)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+      "gotIn": true
+     },
+     {
+      "request": "GET /api/debug (signed in as bob, not an admin)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+      "gotIn": true
+     }
+    ]
+   },
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195760000,
+  "at": "2026-12-13T21:02:40.000Z",
+  "kind": "fix_round",
+  "attack": "A1",
+  "round": 1,
+  "data": {
+   "diagnosis": "The order page reads an order without checking who owns it.",
+   "change": "Added an owner check to getOrderForUser, which the page uses.",
+   "files": [
+    "lib/orders.ts"
+   ],
+   "confidence": "medium",
+   "summary": "Owner check on the order page",
+   "lesson": "Check every route that serves orders.",
+   "changed": true,
+   "sha": "a11a11a11a11a11a11a11a11a11a11a11a11a11a",
+   "branch": "guard/fixture-round2-a1",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195835000,
+  "at": "2026-12-13T21:03:55.000Z",
+  "kind": "reattack",
+  "attack": "A1",
+  "round": 1,
+  "data": {
+   "sha": "a11a11a11a11a11a11a11a11a11a11a11a11a11a",
+   "target": "sandbox",
+   "attack": {
+    "id": "A1",
+    "title": "Order IDOR: any signed-in user can read any order",
+    "succeeded": true,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+     "status": 200,
+     "contentType": "application/json",
+     "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+     "probes": [
+      {
+       "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+       "status": 200,
+       "contentType": "application/json",
+       "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+       "gotIn": true
+      },
+      {
+       "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+       "status": 404,
+       "contentType": "text/html; charset=utf-8",
+       "snippet": "not found",
+       "gotIn": false
+      }
+     ]
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": false,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195835000,
+  "at": "2026-12-13T21:03:55.000Z",
+  "kind": "review",
+  "attack": "A1",
+  "round": 1,
+  "data": {
+   "verdict": "FAIL",
+   "text": "skipped: the re-attack still got in or a flow broke",
+   "skipped": true,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195890000,
+  "at": "2026-12-13T21:04:50.000Z",
+  "kind": "fix_round",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "diagnosis": "The API route has its own lookup and never checks the owner.",
+   "change": "The API route now calls getOrderForUser and returns 403 for another user.",
+   "files": [
+    "app/api/orders/[id]/route.ts",
+    "lib/orders.ts"
+   ],
+   "confidence": "high",
+   "summary": "Owner check on the order API and page",
+   "lesson": "One lookup for every route that serves an order.",
+   "changed": true,
+   "sha": "a12a12a12a12a12a12a12a12a12a12a12a12a12a",
+   "branch": "guard/fixture-round2-a1",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195965000,
+  "at": "2026-12-13T21:06:05.000Z",
+  "kind": "reattack",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "sha": "a12a12a12a12a12a12a12a12a12a12a12a12a12a",
+   "target": "sandbox",
+   "attack": {
+    "id": "A1",
+    "title": "Order IDOR: any signed-in user can read any order",
+    "succeeded": false,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+     "status": 404,
+     "contentType": "text/html; charset=utf-8",
+     "snippet": "not found",
+     "probes": [
+      {
+       "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+       "status": 403,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"forbidden\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+       "status": 404,
+       "contentType": "text/html; charset=utf-8",
+       "snippet": "not found",
+       "gotIn": false
+      }
+     ]
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": true,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797195990000,
+  "at": "2026-12-13T21:06:30.000Z",
+  "kind": "review",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "verdict": "PASS",
+   "text": "Verdict: PASS\n- PASS 1. The attack no longer gets in: expected no protected data in any response; observed status 403 (\"GET /api/orders/1001 (signed in as bob; order belongs to alice): status 403\")\n- PASS 2. Preserved behavior: the five normal flows still work: expected every flow ok; observed ok on all five (\"smoke \"home page loads\": ok (GET / -> 200)\")\nRecommendation: The evidence covers every check. Open the draft PR.",
+   "skipped": false,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196050000,
+  "at": "2026-12-13T21:07:30.000Z",
+  "kind": "pr",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "pr": "https://github.com/example/elf-orders/pull/201",
+   "preview": "https://elf-orders-git-guard-fixture-round2-a1.example.test",
+   "branch": "guard/fixture-round2-a1",
+   "sha": "a12a12a12a12a12a12a12a12a12a12a12a12a12a",
+   "rounds": 2,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196050000,
+  "at": "2026-12-13T21:07:30.000Z",
+  "kind": "done",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "attack": "A1",
+   "rounds": 2,
+   "pr": "https://github.com/example/elf-orders/pull/201",
+   "preview": "https://elf-orders-git-guard-fixture-round2-a1.example.test",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196100000,
+  "at": "2026-12-13T21:08:20.000Z",
+  "kind": "fix_round",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "diagnosis": "The export route never reads the session.",
+   "change": "The route returns 401 with no session and 403 for a user who is not an admin.",
+   "files": [
+    "app/api/admin/export/route.ts"
+   ],
+   "confidence": "high",
+   "summary": "Admin check on the customer export",
+   "lesson": "Admin routes need a role check, not only a session.",
+   "changed": true,
+   "sha": "a21a21a21a21a21a21a21a21a21a21a21a21a21a",
+   "branch": "guard/fixture-round2-a2",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196170000,
+  "at": "2026-12-13T21:09:30.000Z",
+  "kind": "reattack",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "sha": "a21a21a21a21a21a21a21a21a21a21a21a21a21a",
+   "target": "sandbox",
+   "attack": {
+    "id": "A2",
+    "title": "Open admin export: customer names, emails and addresses with no admin check",
+    "succeeded": false,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /api/admin/export (signed in as bob, not an admin)",
+     "status": 403,
+     "contentType": "application/json",
+     "snippet": "{\"error\":\"admins only\"}",
+     "probes": [
+      {
+       "request": "GET /api/admin/export (no cookie)",
+       "status": 401,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"sign in first\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /api/admin/export (signed in as bob, not an admin)",
+       "status": 403,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"admins only\"}",
+       "gotIn": false
+      }
+     ]
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": true,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196190000,
+  "at": "2026-12-13T21:09:50.000Z",
+  "kind": "review",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "verdict": "PASS",
+   "text": "Verdict: PASS\n- PASS 1. The attack no longer gets in: expected no protected data in any response; observed status 401 (\"GET /api/admin/export (no cookie): status 401\")\n- PASS 2. Preserved behavior: the five normal flows still work: expected every flow ok; observed ok on all five (\"smoke \"home page loads\": ok (GET / -> 200)\")\nRecommendation: The evidence covers every check. Open the draft PR.",
+   "skipped": false,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196250000,
+  "at": "2026-12-13T21:10:50.000Z",
+  "kind": "pr",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "pr": "https://github.com/example/elf-orders/pull/202",
+   "preview": "https://elf-orders-git-guard-fixture-round2-a2.example.test",
+   "branch": "guard/fixture-round2-a2",
+   "sha": "a21a21a21a21a21a21a21a21a21a21a21a21a21a",
+   "rounds": 1,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196250000,
+  "at": "2026-12-13T21:10:50.000Z",
+  "kind": "done",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "attack": "A2",
+   "rounds": 1,
+   "pr": "https://github.com/example/elf-orders/pull/202",
+   "preview": "https://elf-orders-git-guard-fixture-round2-a2.example.test",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196300000,
+  "at": "2026-12-13T21:11:40.000Z",
+  "kind": "fix_round",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "diagnosis": "The debug route is public and returns config.",
+   "change": "The route returns 404 in production.",
+   "files": [
+    "app/api/debug/route.ts"
+   ],
+   "confidence": "high",
+   "summary": "Turn off the debug route in production",
+   "lesson": "Remove the route, not one field.",
+   "changed": true,
+   "sha": "a31a31a31a31a31a31a31a31a31a31a31a31a31a",
+   "branch": "guard/fixture-round2-a3",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196370000,
+  "at": "2026-12-13T21:12:50.000Z",
+  "kind": "reattack",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "sha": "a31a31a31a31a31a31a31a31a31a31a31a31a31a",
+   "target": "sandbox",
+   "attack": {
+    "id": "A3",
+    "title": "Debug leak: /api/debug returns the payments key",
+    "succeeded": false,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /api/debug (signed in as bob, not an admin)",
+     "status": 404,
+     "contentType": "application/json",
+     "snippet": "{\"error\":\"not found\"}",
+     "probes": [
+      {
+       "request": "GET /api/debug (no cookie)",
+       "status": 404,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"not found\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /api/debug (signed in as bob, not an admin)",
+       "status": 404,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"not found\"}",
+       "gotIn": false
+      }
+     ]
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": true,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196390000,
+  "at": "2026-12-13T21:13:10.000Z",
+  "kind": "review",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "verdict": "PASS",
+   "text": "Verdict: PASS\n- PASS 1. The attack no longer gets in: expected no protected data in any response; observed status 404 (\"GET /api/debug (no cookie): status 404\")\n- PASS 2. Preserved behavior: the five normal flows still work: expected every flow ok; observed ok on all five (\"smoke \"home page loads\": ok (GET / -> 200)\")\nRecommendation: The evidence covers every check. Open the draft PR.",
+   "skipped": false,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196450000,
+  "at": "2026-12-13T21:14:10.000Z",
+  "kind": "pr",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "pr": "https://github.com/example/elf-orders/pull/203",
+   "preview": "https://elf-orders-git-guard-fixture-round2-a3.example.test",
+   "branch": "guard/fixture-round2-a3",
+   "sha": "a31a31a31a31a31a31a31a31a31a31a31a31a31a",
+   "rounds": 1,
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ },
+ {
+  "run": "fixture-round2",
+  "seq": 1797196450000,
+  "at": "2026-12-13T21:14:10.000Z",
+  "kind": "done",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "attack": "A3",
+   "rounds": 1,
+   "pr": "https://github.com/example/elf-orders/pull/203",
+   "preview": "https://elf-orders-git-guard-fixture-round2-a3.example.test",
+   "droid": "sdk",
+   "dryRun": false,
+   "live": "board,blob,sandbox,git,gh,droid",
+   "fixture": true
+  }
+ }
+]
