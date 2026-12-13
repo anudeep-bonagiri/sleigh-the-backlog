@@ -2,7 +2,7 @@
 // JSON and the Board task id of each record are folded behind one "Details" disclosure.
 import type { ReactNode } from 'react';
 import { LocalTime } from '../../local-time';
-import { Diff, Facts, Flows, Inline, MaybeLink, ObsVerdict, ProbeList, ProbeTable, ReviewLines, Sha, TaskId } from '../../run-view';
+import { Diff, Facts, Flows, Inline, MaybeLink, ObsVerdict, ProbeList, ProbeTable, ReviewLines, Sha, BoardTask } from '../../run-view';
 import { TARGET } from '../../site';
 import { StatusDot } from '../../status';
 import { dropId } from './findings';
@@ -16,6 +16,7 @@ import {
   gitReal,
   offset,
   reviewOf,
+  reviewWord,
   shortRef,
   startedBy,
   str,
@@ -25,13 +26,17 @@ import {
   type Trace,
 } from '../../trace';
 
-const AGENTS = new Set(['intake', 'scanner', 'fixer', 'reviewer', 'publisher']);
+// Who acted, by type. Agents: the fixer and reviewer steps and the scanner and publisher Board claims.
+// Plain code run by the worker (the attack, the re-attack and the normal flows) is "code", never an agent.
+type ActorType = 'agent' | 'code' | 'you' | 'none';
+const AGENTS = new Set(['scanner', 'fixer', 'reviewer', 'publisher']);
+const typeOf = (who: string): ActorType => (who === 'owner' ? 'you' : who === 'code' ? 'code' : AGENTS.has(who) ? 'agent' : 'none');
 export const WHO: Record<string, string> = {
-  intake: 'Turns a deploy into a scan task on the Board.',
-  scanner: 'Agent on the Board. Attacks a throwaway copy of the deploy.',
-  fixer: 'The fixer agent: a Factory Droid with edit-only tools.',
-  checker: 'Plain code, no model. Re-runs the attack under the claim the fixer holds.',
-  reviewer: 'The reviewer agent: a read-only Factory Droid.',
+  intake: 'Turns a deploy into a scan task on the Board. Not an agent.',
+  scanner: 'Agent on the Board. Claims the scan task and boots a throwaway copy of the deploy.',
+  fixer: 'The fixer agent, with edit-only tools.',
+  code: 'Plain code run by the worker, no model. Sends the attack requests and runs the normal flows.',
+  reviewer: 'The reviewer agent, read-only.',
   publisher: 'Pushes the branch and opens the draft pull request. It cannot merge.',
   owner: 'You, the person who owns the app.',
 };
@@ -126,7 +131,7 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
       const target = str(e.data.target);
       return {
         ...base,
-        actor: actorOf(e, 'scanner'),
+        actor: 'code',
         what: `Attacked the copy: ${t.gotIn} of ${t.applicable} ${t.applicable === 1 ? 'attack' : 'attacks'} got in`,
         details: (
           <>
@@ -196,7 +201,7 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
         : 'no result recorded';
       return {
         ...base,
-        actor: actorOf(e, 'checker'),
+        actor: 'code',
         what: `${pre(e)}re-attacked a fresh build of the fix: ${result}`,
         details: (
           <>
@@ -213,7 +218,7 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
       const r = reviewOf(e);
       const actor = actorOf(e, 'reviewer');
       if (actor === 'owner') {
-        return { ...base, actor, what: `${pre(e)}approved in the Board thread${r.verdict ? ` (${r.verdict})` : ''}`, details: <ReviewLines lines={r.lines} /> };
+        return { ...base, actor, what: `${pre(e)}approved in the Board thread`, details: <ReviewLines lines={r.lines} /> };
       }
       if (r.skipped) {
         return { ...base, actor, what: `${pre(e)}review skipped: the re-attack had already failed`, details: <p>The plain-code result decides, so there was nothing to review.</p> };
@@ -221,7 +226,7 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
       return {
         ...base,
         actor,
-        what: `${pre(e)}reviewed the diff and the evidence: ${r.verdict ?? 'no verdict recorded'}`,
+        what: `${pre(e)}reviewed the diff and the evidence: ${reviewWord(r.verdict)}`,
         details: <ReviewLines lines={r.lines} />,
       };
     }
@@ -266,14 +271,33 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
   }
 }
 
-function Actor({ who }: { who: string }) {
-  const tag = who === 'owner' ? 'you' : AGENTS.has(who) ? 'agent' : who === 'checker' ? 'code' : null;
+// The chip says the actor's type, and only when the type changes from the row above. A "code" row needs
+// no chip: its name is its type.
+function Actor({ who, chip }: { who: string; chip: boolean }) {
+  const type = typeOf(who);
+  const tag = chip && (type === 'agent' || type === 'you') ? type : null;
   return (
     <span className="actor" title={WHO[who]}>
-      <span className="actor-name">{who === 'owner' ? 'owner' : who}</span>
+      <span className="actor-name">{who}</span>
       {tag ? <span className={`actor-tag${tag === 'you' ? ' you' : ''}`}>{tag}</span> : null}
     </span>
   );
+}
+
+// The legend explains only what shows on the page.
+function Legend({ types }: { types: Set<ActorType> }) {
+  const parts: ReactNode[] = [];
+  if (types.has('agent')) {
+    parts.push(
+      <span key="a">
+        <strong>agent</strong> marks an agent: the scanner and the publisher claim Board tasks, the fixer agent and the reviewer agent are Factory Droids (the fixer with edit-only tools, the reviewer read-only). The publisher opens draft pull requests and cannot merge.
+      </span>,
+    );
+  }
+  if (types.has('code')) parts.push(<span key="c"><strong>code</strong> is plain code run by the worker, with no model: the attacks, the re-attacks and the normal flows.</span>);
+  if (types.has('you')) parts.push(<span key="y"><strong>you</strong> is the owner, who merges.</span>);
+  if (!parts.length) return null;
+  return <p className="muted small act-legend">{parts.map((p, i) => <span key={i}>{i ? ' ' : ''}{p}</span>)}</p>;
 }
 
 export function activityCount(t: Trace): number {
@@ -284,16 +308,23 @@ export function Activity({ t }: { t: Trace }) {
   const byId = new Map(t.findings.map((f) => [f.id, f]));
   const lines = t.events.map((e) => lineOf(e, t, e.attack ? byId.get(e.attack) : undefined));
   if (!lines.length) return <p className="muted">No records yet.</p>;
+  const chipped = new Set<ActorType>();
+  const chips = lines.map((l, i) => {
+    const show = i === 0 || typeOf(lines[i - 1].actor) !== typeOf(l.actor);
+    if (show) chipped.add(typeOf(l.actor));
+    return show;
+  });
+  if (lines.some((l) => l.actor === 'code')) chipped.add('code');
   return (
     <>
       <ol className="activity">
-        {lines.map((l) => {
+        {lines.map((l, i) => {
           const off = offset(l.e.ms, t.t0);
           const standIn = !boardReal(l.e);
           return (
             <li key={l.e.key} className="act">
               <div className="act-line">
-                <Actor who={l.actor} />
+                <Actor who={l.actor} chip={chips[i]} />
                 <span className="act-what">{l.what}</span>
                 <span className="act-when">
                   {l.e.ms !== null ? <LocalTime ms={l.e.ms} mode="clock" /> : 'no time'}
@@ -305,8 +336,7 @@ export function Activity({ t }: { t: Trace }) {
                 <div className="act-body">
                   {l.task ? (
                     <p className="small">
-                      <span className="muted">Board task (on Vercel Board) </span>
-                      <TaskId id={l.task} standIn={standIn || t.dryRun} sample={t.sample} command />
+                      <BoardTask id={l.task} standIn={standIn || t.dryRun} sample={t.sample} />
                     </p>
                   ) : null}
                   {l.details}
@@ -317,9 +347,7 @@ export function Activity({ t }: { t: Trace }) {
           );
         })}
       </ol>
-      <p className="muted small act-legend">
-        <strong>agent</strong> marks an agent on Vercel Board: the scanner, the fixer agent (a Factory Droid with edit-only tools), the reviewer agent (a read-only Factory Droid) and the publisher, which opens draft pull requests and cannot merge. <strong>code</strong> is plain code with no model. <strong>you</strong> is the owner, who merges.
-      </p>
+      <Legend types={chipped} />
     </>
   );
 }

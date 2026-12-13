@@ -48,14 +48,14 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
   const p = pickProof(live, samples);
   if (!p) return null;
   const run = `/runs/${p.runId}`;
-  const fixer = p.standIn ? 'A stand-in script (not a Factory Droid)' : 'The fixer agent (a Factory Droid with edit-only tools)';
+  const fixer = p.standIn ? 'A stand-in script, not the fixer agent,' : 'The fixer agent';
   const copy = p.sandbox ? 'a fresh copy in a Vercel Sandbox' : 'a fresh local copy';
   return (
     <section className="card proof" aria-labelledby="proof-h">
       <div className="proof-top">
         <p className="proof-src">
           <Link href={run}>{p.sample ? 'Sample from a dry run' : <>From a live run, <LocalTime ms={p.startMs} /></>}</Link>
-          <span className="muted"> &middot; {p.headline}</span>
+          <span className="muted">. {p.headline}</span>
         </p>
         <h2 id="proof-h" className="finding-title">{p.title}</h2>
         <div className="chips">
@@ -72,7 +72,7 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
         <p className="small">
           {fixer} wrote the fix{p.round ? ` in round ${p.round}` : ''}. The same request went to {copy} and did not get in
           {p.flows.total ? `, and ${p.flows.ok} of ${p.flows.total} normal flows still pass` : ''}.
-          {p.verdict ? ` ${p.standIn ? 'A stand-in reviewer' : 'The reviewer agent (a read-only Factory Droid)'} said ${p.verdict}.` : ''}
+          {p.verdict ? ` ${p.standIn ? 'A stand-in reviewer' : 'The reviewer agent'} ${p.verdict === 'PASS' ? 'passed it' : 'said it needs you'}.` : ''}
         </p>
         <p className="proof-actions">
           {p.pr ? (

@@ -2,7 +2,7 @@
 // the scan ran. The Normal flows tab is here too.
 import { plainTitle } from '@/lib/checks';
 import { splitRequest } from '@/lib/proof';
-import { Diff, Inline, MaybeLink, ProbeTable, Sha, TaskId, Verdict } from '../../run-view';
+import { BoardTask, Diff, Inline, MaybeLink, ProbeTable, Sha, Verdict } from '../../run-view';
 import { CheckChips, StatusDot } from '../../status';
 import {
   actorOf,
@@ -13,9 +13,11 @@ import {
   fixOf,
   flowCount,
   gitReal,
+  notTested,
   plural,
   probesOf,
   reviewOf,
+  reviewWord,
   type Ev,
   type Finding,
   type Flow,
@@ -42,18 +44,20 @@ function reviewFor(f: Finding, round: number | null) {
   return ev ? reviewOf(ev) : null;
 }
 
-function FixCard({ f, t }: { f: Finding; t: Trace }) {
+// The Factory Droid is named once per page: in the fix card of the first finding.
+function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
+  const agent = first ? 'the fixer agent (a Factory Droid)' : 'the fixer agent';
   const e = shownFix(f);
   if (!e) {
     return (
       <div className="fixcard">
-        <p className="fix-by muted">{f.state === 'stalled' ? 'No fix was recorded before the run stalled.' : 'The fixer agent (a Factory Droid) has not written a fix yet.'}</p>
+        <p className="fix-by muted">{f.state === 'stalled' ? 'No fix was recorded before the run stalled.' : `${agent.charAt(0).toUpperCase()}${agent.slice(1)} has not written a fix yet.`}</p>
       </div>
     );
   }
   const fix = fixOf(e);
   const stand = e.data.droid === 'fake';
-  const who = stand ? 'a stand-in script (not a Factory Droid)' : 'the fixer agent (a Factory Droid)';
+  const who = stand ? 'a stand-in script, not the fixer agent' : agent;
   const held = f.state === 'fixed';
   const lead = held ? 'Fix by' : f.state === 'working' || f.state === 'queued' ? 'Latest fix by' : 'Last fix by';
   const check = f.last && (f.last.round === null || f.last.round === e.round) ? f.last : null;
@@ -87,7 +91,7 @@ function FixCard({ f, t }: { f: Finding; t: Trace }) {
       ) : fix.files.length ? (
         <p className="fix-files small">
           Changed <code>{fix.files.join(', ')}</code>
-          {ship?.filesUrl && real ? <> &middot; <a target="_blank" rel="noopener noreferrer" href={ship.filesUrl}>diff on GitHub</a></> : commit ? <> &middot; <a target="_blank" rel="noopener noreferrer" href={commit}>diff on GitHub</a></> : null}
+          {ship?.filesUrl && real ? <> (<a target="_blank" rel="noopener noreferrer" href={ship.filesUrl}>diff on GitHub</a>)</> : commit ? <> (<a target="_blank" rel="noopener noreferrer" href={commit}>diff on GitHub</a>)</> : null}
         </p>
       ) : null}
       <p className="fix-foot small">
@@ -99,7 +103,7 @@ function FixCard({ f, t }: { f: Finding; t: Trace }) {
         ) : (
           <span className="kv muted">Not re-attacked yet</span>
         )}
-        {review && !review.skipped ? <span className="kv">Reviewer agent (a read-only Factory Droid): <strong>{review.verdict ?? 'no verdict'}</strong></span> : null}
+        {review && !review.skipped ? <span className="kv">Reviewer:<strong>{reviewWord(review.verdict)}</strong></span> : null}
         {maxRound(f) > 1 ? <span className="kv muted">{plural(maxRound(f), 'round')} in all, each in Activity</span> : null}
       </p>
     </div>
@@ -122,25 +126,24 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
     ['Branch', branch ? (real ? <a key="b" target="_blank" rel="noopener noreferrer" href={branchUrl(branch)}>{branch}</a> : <span key="b" className="standin">{branch}</span>) : null],
     ['Commit', sha ? <Sha key="s" sha={sha} href={real ? commitUrl(sha) : undefined} /> : null],
     ['Pull request', f.ship?.pr ? <MaybeLink key="p" href={f.ship.pr} real={Boolean(f.ship.real)}>{prNum ? `#${prNum}` : 'draft'}</MaybeLink> : null],
-    ['Board task', f.task ? <TaskId key="t" id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} /> : null],
   ];
+  const task = f.task ? <BoardTask id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} /> : null;
   return (
     <aside className="rail" aria-label={`Facts about ${f.id}`}>
       <dl>
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <div key={k}>
-            <dt>{k}{k === 'Board task' ? <span className="muted"> (Vercel Board)</span> : null}</dt>
+            <dt>{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
       </dl>
+      {task ? <p className="rail-task">{task}</p> : null}
     </aside>
   );
 }
 
-export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
-  const hit = probesOf(f.before).probes.find((p) => p.gotIn === true);
-  const req = hit?.request ? splitRequest(hit.request) : null;
+export function FindingCard({ f, t, first = false }: { f: Finding; t: Trace; first?: boolean }) {
   return (
     <article className="card finding" id={`task-${f.id}`}>
       <div className="finding-main">
@@ -149,12 +152,6 @@ export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
           <CheckChips id={f.id} />
           <StatusDot s={findingTone(f, t)} />
         </div>
-        {req ? (
-          <p className="finding-req">
-            <span className="k">Request</span> <code>{req.code}</code>
-            {req.note ? <span className="muted">, {req.note}</span> : null}
-          </p>
-        ) : null}
         <ProbeTable attackId={f.id} before={f.before} after={f.last?.obs ?? null} afterLabel={f.last ? `After round ${f.last.round ?? '?'}` : 'After the fix'} />
         {f.state === 'asked' ? (
           <div className="needs">
@@ -163,11 +160,17 @@ export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
             <p className="small muted">Answer in the Board task thread. Nothing is opened or merged until you reply.</p>
           </div>
         ) : null}
-        <FixCard f={f} t={t} />
+        <FixCard f={f} t={t} first={first} />
       </div>
       <Rail f={f} t={t} />
     </article>
   );
+}
+
+// Before and after in one cell: "Got in", then where the finding is now ("now fixed").
+function nowOf(f: Finding, t: Trace) {
+  const s = findingTone(f, t);
+  return { tone: s.tone, word: f.state === 'fixed' ? 'now fixed' : s.word.toLowerCase() };
 }
 
 // Every check the scan ran, like a scanner's rule list for this run.
@@ -188,8 +191,10 @@ export function ChecksTable({ t }: { t: Trace }) {
                   {f ? <a href={`#task-${f.id}`}>{plainTitle(a.id, a.title ?? 'Attack')}</a> : plainTitle(a.id, a.title ?? 'Attack')}
                   <span className="chips"><CheckChips id={a.id} /></span>
                 </td>
-                <td className="ck-verdict">{a.applicable ? <Verdict gotIn={a.gotIn} /> : <span className="muted small">Not applicable</span>}</td>
-                <td className="ck-state">{f ? <StatusDot s={findingTone(f, t)} plain /> : null}</td>
+                <td className="ck-result">
+                  {a.applicable ? <Verdict gotIn={a.gotIn} /> : <span className="muted small">{notTested(a.id)}</span>}
+                  {f ? <span className="ck-now"><StatusDot s={nowOf(f, t)} plain /></span> : null}
+                </td>
               </tr>
             );
           })}

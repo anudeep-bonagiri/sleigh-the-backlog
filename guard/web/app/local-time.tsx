@@ -4,7 +4,7 @@
 // markup matches; the local time replaces it once the page is live.
 import { useEffect, useState } from 'react';
 
-type Mode = 'datetime' | 'time' | 'clock';
+type Mode = 'datetime' | 'time' | 'clock' | 'day';
 
 function format(ms: number, mode: Mode, timeZone?: string): string {
   const opts: Intl.DateTimeFormatOptions =
@@ -12,6 +12,8 @@ function format(ms: number, mode: Mode, timeZone?: string): string {
       ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }
       : mode === 'clock'
         ? { hour: 'numeric', minute: '2-digit' }
+        : mode === 'day'
+          ? { month: 'short', day: 'numeric' }
         : { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' };
   try {
     return new Intl.DateTimeFormat('en-US', { ...opts, timeZone }).format(ms);

@@ -1,9 +1,10 @@
 // Shared pieces of the run pages: verdict badges, the before and after table, flows, diffs, links that
 // may be stand-ins, reviewer text and the notes about where records came from.
 import type { ReactNode } from 'react';
+import { splitRequest } from '@/lib/proof';
 import { CopyButton } from './copy-button';
 import { boardThreadUrl } from './site';
-import { alignProbes, flowCount, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
+import { alignProbes, flowCount, notTested, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
 
 // ---------- verdicts: the only filled badges ----------
 export function Verdict({ gotIn, again = false }: { gotIn: boolean | null | undefined; again?: boolean }) {
@@ -13,7 +14,7 @@ export function Verdict({ gotIn, again = false }: { gotIn: boolean | null | unde
 }
 
 export function ObsVerdict({ obs, again = false }: { obs: Obs; again?: boolean }) {
-  if (!obs.applicable) return <span className="muted small">Not applicable</span>;
+  if (!obs.applicable) return <span className="muted small">{notTested(obs.id)}</span>;
   return <Verdict gotIn={obs.gotIn} again={again} />;
 }
 
@@ -28,6 +29,18 @@ function Result({ attackId, p, missing }: { attackId?: string; p?: Probe; missin
       {numeric ? <code className="res-code">{status}</code> : null}
       <span>{numeric ? rest.join(', ') : r.text}</span>
     </span>
+  );
+}
+
+// The request cell: method and path in mono, the plain-English part ("signed in as bob; order belongs to
+// alice") in the text face under it.
+function ReqCell({ request }: { request: string }) {
+  const r = splitRequest(request);
+  return (
+    <td className="req">
+      <code className="req-code">{r.code}</code>
+      {r.note ? <span className="req-note">{r.note}</span> : null}
+    </td>
   );
 }
 
@@ -66,7 +79,7 @@ export function ProbeList({ attackId, obs }: { attackId?: string; obs: Obs | nul
         <tbody>
           {probes.map((p, i) => (
             <tr key={i}>
-              <td className="mono req">{p.request ?? 'request not recorded'}</td>
+              <ReqCell request={p.request ?? 'request not recorded'} />
               <td><Result attackId={attackId} p={p} missing="not recorded" /></td>
             </tr>
           ))}
@@ -109,7 +122,7 @@ export function ProbeTable({
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
-              <td className="mono req">{r.request}</td>
+              <ReqCell request={r.request} />
               <td data-label="Before"><Result attackId={attackId} p={r.before} missing={b.partial ? 'not recorded' : 'not sent'} /></td>
               <td data-label="After"><Result attackId={attackId} p={r.after} missing={a.partial ? 'not recorded' : after ? 'not sent' : 'not re-attacked yet'} /></td>
             </tr>
@@ -241,21 +254,27 @@ export function Sha({ sha, href }: { sha: string; href?: string }) {
   return href ? <a target="_blank" rel="noopener noreferrer" href={href} className="mono-id">{short}</a> : <span className="mono-id">{short}</span>;
 }
 
-// A Board task id, once, with one copy button. A dry-run id was never posted, so it is printed as a stand-in.
-export function TaskId({ id, standIn = false, sample = false, command = false }: { id: string; standIn?: boolean; sample?: boolean; command?: boolean }) {
+// A Board task, once: "Board task <short id>" with one copy button for the whole id. The Board is private
+// to the team, so the helper line says how the owner opens it. The id links only when BOARD_THREAD_URL is
+// set. A dry-run id was never posted, so it is printed as a stand-in.
+export const shortTask = (id: string) => (/^msg_[0-9a-f]{8}/i.test(id) ? id.slice(4, 12) : id);
+export function BoardTask({ id, standIn = false, sample = false }: { id: string; standIn?: boolean; sample?: boolean }) {
+  const short = shortTask(id);
   if (standIn) {
     return (
-      <span className="task-id">
-        <code className="id">{id}</code> <span className="muted">(stand-in, never posted)</span>
+      <span className="board-task">
+        <span className="task-id">Board task <code className="id">{short}</code> <span className="muted">(stand-in, never posted)</span></span>
       </span>
     );
   }
   const href = sample ? undefined : boardThreadUrl(id);
   return (
-    <span className="task-id">
-      {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{id}</a> : <code className="id">{id}</code>}
-      <CopyButton text={id} label="Copy" />
-      {command ? <code className="cmd">vercel board read {id}</code> : null}
+    <span className="board-task">
+      <span className="task-id">
+        Board task {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{short}</a> : <code className="id">{short}</code>}
+        <CopyButton text={id} label="Copy" />
+      </span>
+      <span className="task-help muted">Private to the team. The owner opens it with <code>vercel board read {id}</code>.</span>
     </span>
   );
 }
@@ -297,6 +316,7 @@ function splitCheck(text: string): { head: string; expected?: string; observed?:
   return { head: m[1].trim(), expected: m[2].trim().replace(/\.$/, '') + '.', observed, quote };
 }
 
+const MARK: Record<string, string> = { PASS: 'passed', FAIL: 'failed', BLOCKED: 'needs you' };
 export function ReviewLines({ lines }: { lines: { kind: string; result?: string; text: string }[] }) {
   if (!lines.length) return null;
   return (
@@ -308,7 +328,7 @@ export function ReviewLines({ lines }: { lines: { kind: string; result?: string;
         return (
           <li key={i}>
             <p className="review-head">
-              <span className={`mark${l.result === 'PASS' ? '' : ' fail'}`}>{l.result}</span> <Inline text={c.head} />
+              <span className={`mark${l.result === 'PASS' ? '' : ' fail'}`}>{MARK[l.result ?? ''] ?? l.result?.toLowerCase()}</span> <Inline text={c.head} />
             </p>
             {c.expected ? (
               <dl className="review-eo">
@@ -352,7 +372,7 @@ export function SourceNotes({ trace }: { trace: Trace }) {
   if (trace.fakeDroid) {
     notes.push(
       <>
-        <strong>Stand-in fixer.</strong> A test script made these changes, not a Factory Droid.
+        <strong>Stand-in fixer.</strong> A test script made these changes, not the fixer agent.
       </>,
     );
   }

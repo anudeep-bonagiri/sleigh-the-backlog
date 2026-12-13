@@ -35,9 +35,11 @@ function Crumbs({ id }: { id: string }) {
 const STAGES = ['Boot copy', 'Attack', 'Fix', 'Re-attack', 'Review', 'Pull request'] as const;
 type StageState = 'done' | 'current' | 'stalled' | 'todo';
 
+// Each stage shows the time of its last record: the Fix stage its last round, the Pull request stage the
+// last pull request opened.
 function stagesOf(t: Trace): { name: string; state: StageState; ms: number | null }[] {
-  const first = (kind: string) => t.events.find((e) => e.kind === kind && !(kind === 'review' && e.data.actor === 'owner')) ?? null;
-  const recs = [t.scanStart ?? t.scanDone ?? null, t.scanDone ?? null, first('fix_round'), first('reattack'), first('review'), first('pr')];
+  const last = (kind: string) => t.events.filter((e) => e.kind === kind && !(kind === 'review' && e.data.actor === 'owner')).at(-1) ?? null;
+  const recs = [t.scanStart ?? t.scanDone ?? null, t.scanDone ?? null, last('fix_round'), last('reattack'), last('review'), last('pr')];
   // Booting is recorded inside the scan result: it is done once the scan result exists.
   const reached = [Boolean(t.scanDone), Boolean(t.scanDone), ...recs.slice(2).map(Boolean)];
   const next = reached.indexOf(false);
@@ -149,7 +151,7 @@ export default async function RunPage({
       {tab === 'findings' ? (
         <section aria-label="Findings">
           {t.findings.length ? (
-            t.findings.map((f) => <FindingCard key={f.id} f={f} t={t} />)
+            t.findings.map((f, i) => <FindingCard key={f.id} f={f} t={t} first={i === 0} />)
           ) : (
             <p className="empty">
               {t.phase === 'clean' ? 'No attack got in, so there is nothing to fix.' : t.stalled ? 'The run stalled before the scan finished.' : 'The scan has not finished yet.'}

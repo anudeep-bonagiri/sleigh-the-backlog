@@ -3,7 +3,7 @@ import { NAME } from '@/lib/brand';
 import { AutoRefresh } from './auto-refresh';
 import { LocalTime } from './local-time';
 import { Proof } from './proof';
-import { LISTED_SAMPLES, loadRuns } from './run-data';
+import { loadRuns } from './run-data';
 import { TARGET } from './site';
 import { StatusDot } from './status';
 import { duration, runStatus, shortRef, startedBy, type Trace } from './trace';
@@ -21,7 +21,7 @@ const HOW: { title: string; text: string }[] = [
   { title: 'Attack', text: 'Plain code attacks the copy, never your live app. No model decides whether an attack got in.' },
   { title: 'Fix', text: 'Each attack that got in becomes a Board task for the fixer agent (a Factory Droid with edit-only tools), which writes the smallest fix on its own branch.' },
   { title: 'Re-attack', text: 'The same requests go to a fresh build of the fix, along with the normal flows a real user needs. Up to 3 rounds.' },
-  { title: 'Review', text: 'The reviewer agent (a read-only Factory Droid) checks the diff against the evidence. If no fix holds, the task needs you: it asks you in the Board thread.' },
+  { title: 'Review', text: 'The reviewer agent, read-only, checks the diff against the evidence. If no fix holds, the task needs you: it asks you in the Board thread.' },
   { title: 'Pull request', text: 'A fix that holds becomes a draft pull request with a Vercel Preview. You review it and merge. Nothing merges on its own.' },
 ];
 
@@ -74,7 +74,7 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
           <span className="run-num-none muted">no scan result</span>
         )}
         <span className="run-time">
-          {t.startMs === null ? 'no time' : t.sample ? <LocalTime ms={t.startMs} /> : `${duration(now - t.startMs)} ago`}
+          {t.startMs === null ? 'no time' : t.sample ? <LocalTime ms={t.startMs} mode="day" /> : `${duration(now - t.startMs)} ago`}
         </span>
       </Link>
     </li>
@@ -84,7 +84,8 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
 export default async function Home() {
   const { live, samples, failed } = await loadRuns();
   const now = Date.now();
-  const runs = live.length ? live.slice(0, SHOWN) : samples;
+  // Live runs first, then the two sample runs as rows of their own, each tagged Sample.
+  const runs = [...live.slice(0, SHOWN), ...samples];
   const anyActive = live.some((t) => t.active);
   return (
     <main className="wrap">
@@ -102,25 +103,13 @@ export default async function Home() {
       <section aria-labelledby="runs-h" id="runs">
         <h2 id="runs-h">Recent runs</h2>
         {failed ? <p className="note">The live run records could not be read just now. The sample runs below still open.</p> : null}
-        {!live.length && !failed ? <p className="muted small">No live run is recorded yet. These are sample runs.</p> : null}
+        {!live.length && !failed ? <p className="muted small">No live run is recorded yet. These two are sample runs.</p> : null}
         <ol className="runs">
           {runs.map((t) => (
             <RunRow key={t.id} t={t} now={now} />
           ))}
         </ol>
-        {live.length ? (
-          <p className="muted small">
-            {live.length > SHOWN ? `Showing the latest ${SHOWN} of ${live.length}. ` : ''}
-            Sample runs:{' '}
-            {LISTED_SAMPLES.map((s, i) => (
-              <span key={s.id}>
-                {i ? ', ' : ''}
-                <Link href={`/runs/${s.id}`}>{s.label}</Link>
-              </span>
-            ))}
-            .
-          </p>
-        ) : null}
+        {live.length > SHOWN ? <p className="muted small">Showing the latest {SHOWN} of {live.length} live runs, then the samples.</p> : null}
       </section>
 
       <section aria-labelledby="how-h" id="how">
