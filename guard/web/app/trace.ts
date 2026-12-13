@@ -157,10 +157,13 @@ export function alignProbes(before: Probe[], after: Probe[]): ProbeRow[] {
 }
 
 // One request's result: the HTTP status and "got in" or "blocked", nothing else.
-export function probeResult(_attackId: string | undefined, p: Probe): { text: string; gotIn: boolean | null } {
+// A4 (price tamper): the order is placed either way, so the words say what the price did.
+const RESULT_WORDS: Record<string, { in: string; out: string }> = { A4: { in: 'got in, charged the sent price', out: 'blocked, charged the catalog price' } };
+export function probeResult(attackId: string | undefined, p: Probe): { text: string; gotIn: boolean | null } {
   const lead = p.status ? `${p.status}, ` : '';
-  if (p.gotIn === true) return { text: `${lead}got in`, gotIn: true };
-  if (p.gotIn === false) return { text: `${lead}blocked`, gotIn: false };
+  const w = attackId ? RESULT_WORDS[attackId] : undefined;
+  if (p.gotIn === true) return { text: `${lead}${w?.in ?? 'got in'}`, gotIn: true };
+  if (p.gotIn === false) return { text: `${lead}${w?.out ?? 'blocked'}`, gotIn: false };
   return { text: 'no result recorded', gotIn: null };
 }
 // The reviewer's verdict in words: "passed", or "needs you" for anything else.
@@ -702,11 +705,11 @@ export function phaseLabel(t: Trace): string {
 // The counts after the fix, in words, from the finding states: "2 fixed, 1 needs you".
 export function countsText(t: Counts): string {
   const parts: string[] = [];
-  if (t.fixed) parts.push(t.fixed === t.gotIn ? (t.gotIn === 1 ? 'it is fixed' : t.gotIn === 2 ? 'both are fixed' : `all ${t.gotIn} are fixed`) : `${t.fixed} fixed`);
+  if (t.fixed) parts.push(t.fixed === t.gotIn ? (t.gotIn === 1 ? 'it is fixed' : t.gotIn === 2 ? 'both are fixed' : `all ${t.gotIn} are fixed`) : `${t.fixed} fixed${t.alreadyOpen ? ' in this run' : ''}`);
   if (t.asked) parts.push(`${t.asked} ${t.asked === 1 ? 'needs' : 'need'} you`);
   if (t.inProgress) parts.push(`${t.inProgress} in progress`);
   if (t.stalledTasks) parts.push(`${t.stalledTasks} stalled`);
-  if (t.alreadyOpen) parts.push(`${t.alreadyOpen} already ${t.alreadyOpen === 1 ? 'has' : 'have'} a draft pull request`);
+  if (t.alreadyOpen) parts.push(`${t.fixed || t.asked || t.inProgress || t.stalledTasks ? 'the other ' : ''}${t.alreadyOpen} already ${t.alreadyOpen === 1 ? 'has a fix' : 'have fixes'} waiting in open draft pull requests`);
   return parts.join(', ');
 }
 

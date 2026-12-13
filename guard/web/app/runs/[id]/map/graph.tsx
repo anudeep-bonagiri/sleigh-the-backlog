@@ -244,14 +244,15 @@ export function Legend({ rows }: { rows: MapRow[] }) {
   const L = layout(rows);
   const has = (tone: Tone) => L.edges.some((e) => e.reached && e.tone === tone);
   const items: [string, string][] = [];
-  if (has('red')) items.push(['e-red', 'Open hole']);
-  if (has('green')) items.push(['e-green', 'Fixed']);
+  if (has('red')) items.push(['e-red', 'Hole still open']);
+  if (has('green')) items.push(['e-green', 'Hole has a fix that held, in a draft pull request']);
   if (has('amber')) items.push(['e-amber', 'Needs you']);
   if (has('grey')) items.push(['e-grey', 'Did not get in']);
-  if (L.edges.some((e) => !e.reached)) items.push(['e-grey e-off', 'Not reached or not tested']);
+  if (L.edges.some((e) => !e.reached)) items.push(['e-grey e-off', rows.some((r) => r.covered) ? 'Step not run in this run (done in an earlier run) or not tested' : 'Step not reached or not tested']);
   if (!items.length) return null;
   return (
     <p className="smap-legend muted small" aria-label="What the line colours mean">
+      <span>A line&apos;s colour is where that hole ended up.</span>
       {items.map(([cls, text]) => (
         <span key={text}>
           <svg width="28" height="8" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4 H27" className={`smap-edge ${cls}`} /></svg>

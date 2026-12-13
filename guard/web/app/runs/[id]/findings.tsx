@@ -110,9 +110,10 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
   );
 }
 
-function Rail({ f, t }: { f: Finding; t: Trace }) {
+function Rail({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
   const hit = probesOf(f.before).probes.find((p) => p.gotIn === true) ?? probesOf(f.before).probes[0];
-  const route = hit?.request ? splitRequest(hit.request).code : undefined;
+  // Method and path only: a request body ({"price":0}) belongs in the table, not the route.
+  const route = hit?.request ? splitRequest(hit.request).code.split(/\s+/).slice(0, 2).join(' ') : undefined;
   const e = shownFix(f);
   const fix = e ? fixOf(e) : null;
   const real = e ? gitReal(e, t.sample) : false;
@@ -127,7 +128,7 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
     ['Commit', sha ? <Sha key="s" sha={sha} href={real ? commitUrl(sha) : undefined} /> : null],
     ['Pull request', f.ship?.pr ? <MaybeLink key="p" href={f.ship.pr} real={Boolean(f.ship.real)}>{prNum ? `#${prNum}` : 'draft'}</MaybeLink> : f.openPr?.url ? <MaybeLink key="p" href={f.openPr.url} real>{f.openPr.num ? `#${f.openPr.num}` : 'draft'}</MaybeLink> : null],
   ];
-  const task = f.task ? <BoardTask id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} /> : null;
+  const task = f.task ? <BoardTask id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} help={first} /> : null;
   return (
     <aside className="rail" aria-label={`Facts about ${f.id}`}>
       <dl>
@@ -185,7 +186,7 @@ export function FindingCard({ f, t, first = false }: { f: Finding; t: Trace; fir
           <FixCard f={f} t={t} first={first} />
         )}
       </div>
-      <Rail f={f} t={t} />
+      <Rail f={f} t={t} first={first} />
     </article>
   );
 }

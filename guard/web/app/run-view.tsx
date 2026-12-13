@@ -260,7 +260,7 @@ export function Sha({ sha, href }: { sha: string; href?: string }) {
 // to the team, so the helper line says how the owner opens it. The id links only when BOARD_THREAD_URL is
 // set. A dry-run id was never posted, so it is printed as a stand-in.
 export const shortTask = (id: string) => (/^msg_[0-9a-f]{8}/i.test(id) ? id.slice(4, 12) : id);
-export function BoardTask({ id, standIn = false, sample = false }: { id: string; standIn?: boolean; sample?: boolean }) {
+export function BoardTask({ id, standIn = false, sample = false, help = true }: { id: string; standIn?: boolean; sample?: boolean; help?: boolean }) {
   const short = shortTask(id);
   if (standIn) {
     return (
@@ -276,7 +276,7 @@ export function BoardTask({ id, standIn = false, sample = false }: { id: string;
         Board task {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{short}</a> : <code className="id">{short}</code>}
         <CopyButton text={id} label="Copy" />
       </span>
-      <span className="task-help muted">Private to the team. The owner opens it with <code>vercel board read {id}</code>.</span>
+      {help ? <span className="task-help muted">Private to the team. The owner opens it with <code>vercel board read {id}</code>.</span> : null}
     </span>
   );
 }

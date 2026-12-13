@@ -411,3 +411,9 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* Phone: the four run tabs fit on one line. */
+@media (max-width: 480px) {
+  .tabs { gap: 14px; }
+  .tab { font-size: 13.5px; gap: 5px; }
+}
