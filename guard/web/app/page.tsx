@@ -69,7 +69,13 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
           <>
             <Num n={t.gotIn} label="found" />
             <Num n={t.fixed} label="fixed" />
-            {t.asked ? <Num n={t.asked} label="needs you" /> : <span className="run-num zero" aria-hidden="true" />}
+            {t.asked ? (
+              <Num n={t.asked} label="needs you" />
+            ) : t.alreadyOpen ? (
+              <Num n={t.alreadyOpen} label="fix already open" />
+            ) : (
+              <span className="run-num zero" aria-hidden="true" />
+            )}
           </>
         ) : (
           <span className="run-num-none muted">no scan result</span>

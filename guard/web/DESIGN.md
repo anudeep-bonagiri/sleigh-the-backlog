@@ -106,7 +106,7 @@ Don't:
 - Don't use red for anything that is not an open hole or "Got in": no red borders, outlines, pills, buttons, headings, or counts of fixed things.
 - Don't say "Blocked" or "blocked for the owner" about a task. It is "Needs you".
 - Don't print a Board id more than once per card or per activity line.
-- Don't bring back the stat-card grid. The summary is the header, the stepper and the tab counts.
+- Stat tiles appear once: the totals row on home, under the proof card, and every number in it comes from live run records. No stat-card grid on the run page: there the summary is the header, the stepper and the tab counts.
 - Don't add a coloured left-border callout or a grey box with a thick left bar. Notes are plain muted lines with a bold lead word.
 - Don't add uppercase letter-spaced labels or eyebrows above headings.
 - Don't put the How it works numbers in filled circles.
@@ -114,4 +114,4 @@ Don't:
 - Don't add a third typeface, or Inter, Geist, Space Grotesk, Instrument Serif or Playfair.
 - Don't add shadows, gradients, glows, sparkle icons, live dots or emoji.
 - Don't hardcode a finding, invent a number, or link a stand-in value from a sample.
-- Don't use a dark "hacker console" theme. The audience needs calm, not alarm.
+- The only dark surface is the Map tab's canvas (near-black band, faint dot grid, brighter status colours for contrast). Everything else stays on the white page. No dark "hacker console" theme elsewhere: the audience needs calm, not alarm.
