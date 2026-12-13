@@ -197,7 +197,7 @@ Done when: the site works signed out and shows a real run.
 |---|---|
 | 0:00 to 0:15 | elf-orders: log in as Bob, open Alice's order 1001. "Any user can read any order." |
 | 0:15 to 1:00 | Deploy. Board task appears. Sandbox log: 3 of 3 attacks get in. Fix tasks queued. |
-| 1:00 to 1:30 | Droid fix, reviewer PASS, re-attack still gets in through the API route, round 2, blocked. |
+| 1:00 to 1:30 | Droid fix, re-attack still gets in through the other path (page or API), round 2, re-attack blocked, smoke still green, reviewer PASS on the evidence. |
 | 1:30 to 2:15 | Board thread: diff, before/after, Preview. Draft PR. The owner merges on GitHub. |
 | 2:15 to 2:45 | `bad-change` deploy caught with no hands. Measured numbers. |
 | 2:45 to 3:00 | "[Name] attacks every deploy, so you don't find out from a leak." |
