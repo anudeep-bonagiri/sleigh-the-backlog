@@ -581,7 +581,7 @@ const KIND_TEXT: Record<string, string> = {
   reattack: 're-attack',
   review: 'review',
   pr: 'pull request',
-  blocked: 'question to the owner',
+  blocked: 'asked you',
   done: 'task completed',
 };
 // A record named in a few words: "A2 round 2 fix".

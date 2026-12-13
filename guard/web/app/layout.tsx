@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import { Familjen_Grotesk, IBM_Plex_Mono } from 'next/font/google';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { NAME, TAGLINE } from '@/lib/brand';
 import { TARGET } from './site';
+import { TryIt } from './try-it';
 import './globals.css';
 
 // Familjen Grotesk for all text. IBM Plex Mono only for requests, statuses, ids, code and diffs.
@@ -23,6 +25,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="site-head">
           <div className="wrap">
             <Link href="/" className="brand">{NAME}</Link>
+            <nav className="head-nav" aria-label="Site">
+              <Link href="/#how">How it works</Link>
+              <Suspense fallback={<button type="button" className="btn" disabled>Run a scan on the demo shop</button>}>
+                <TryIt />
+              </Suspense>
+            </nav>
           </div>
         </header>
         {children}
