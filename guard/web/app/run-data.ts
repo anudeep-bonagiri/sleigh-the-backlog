@@ -1,8 +1,9 @@
 // Loads runs for the pages: live records through lib/runs.ts, plus the sample runs bundled in fixtures/.
 // A sample is always reachable by its id and is always labeled as a sample.
-import { getRun, listRuns } from '@/lib/runs';
+import { getRun, hiddenRuns, listRuns } from '@/lib/runs';
 import fixedSample from '@/fixtures/sample-run.json';
 import askedSample from '@/fixtures/sample-blocked-run.json';
+import stalledSample from '@/fixtures/sample-stalled-run.json';
 import { buildTrace, type Trace } from './trace';
 
 interface Sample {
@@ -10,6 +11,7 @@ interface Sample {
   label: string;
   note: string;
   events: unknown[];
+  listed: boolean; // linked from the home page
 }
 
 const runIdOf = (events: unknown[], fallback: string): string => {
@@ -19,22 +21,34 @@ const runIdOf = (events: unknown[], fallback: string): string => {
 
 export const SAMPLES: Sample[] = [
   {
-    id: runIdOf(fixedSample, 'sample-fixed'),
-    label: 'every fix held',
-    note: 'Recorded from a dry run of the loop on a developer machine.',
-    events: fixedSample,
-  },
-  {
     id: runIdOf(askedSample, 'sample-asked'),
     label: 'one fix did not hold after 3 rounds',
     note: 'Written by hand in the shape of a live run, to show what happens when a fix does not hold. No Droid wrote these fixes and none of its links exist.',
     events: askedSample,
+    listed: true,
+  },
+  {
+    id: runIdOf(fixedSample, 'sample-fixed'),
+    label: 'every fix held',
+    note: 'Recorded from a dry run of the loop on a developer machine.',
+    events: fixedSample,
+    listed: true,
+  },
+  {
+    id: runIdOf(stalledSample, 'sample-stalled'),
+    label: 'a run that stalled',
+    note: 'Written by hand in the shape of a live run whose worker stopped. It shows how a stalled run reads. None of its links exist.',
+    events: stalledSample,
+    listed: false,
   },
 ];
+export const LISTED_SAMPLES = SAMPLES.filter((s) => s.listed);
 
-const sampleTrace = (s: Sample, now?: number): Trace => buildTrace(s.id, s.events, { sample: true, sampleNote: s.note, now });
+const sampleTrace = (s: Sample, opts: { now?: number; upto?: number } = {}): Trace =>
+  buildTrace(s.id, s.events, { sample: true, sampleNote: s.note, ...opts });
 
-export async function loadRun(id: string): Promise<Trace | null> {
+// upto: show only the first n records, as the run looked then.
+export async function loadRun(id: string, opts: { upto?: number } = {}): Promise<Trace | null> {
   let run = null;
   try {
     run = await getRun(id);
@@ -42,14 +56,14 @@ export async function loadRun(id: string): Promise<Trace | null> {
     console.error(`run ${id}: could not load records: ${(e as Error).message}`);
   }
   const sample = SAMPLES.find((s) => s.id === id);
-  if (run && run.source !== 'sample') return buildTrace(run.id, run.events);
-  if (sample) return sampleTrace(sample);
-  return run ? buildTrace(run.id, run.events, { sample: true }) : null;
+  if (run && run.source !== 'sample') return buildTrace(run.id, run.events, opts);
+  if (sample) return sampleTrace(sample, opts);
+  return run ? buildTrace(run.id, run.events, { sample: true, ...opts }) : null;
 }
 
 export interface RunList {
   live: Trace[];
-  samples: Trace[];
+  samples: Trace[]; // the listed samples
   failed: boolean; // the live records could not be read
 }
 
@@ -57,14 +71,15 @@ export async function loadRuns(): Promise<RunList> {
   let live: Trace[] = [];
   let failed = false;
   try {
+    const hidden = hiddenRuns();
     const runs = await listRuns();
-    live = runs.filter((r) => r.source !== 'sample').map((r) => buildTrace(r.id, r.events));
+    live = runs.filter((r) => r.source !== 'sample' && !hidden.has(r.id)).map((r) => buildTrace(r.id, r.events));
   } catch (e) {
     failed = true;
     console.error(`runs: could not load records: ${(e as Error).message}`);
   }
   live.sort((a, b) => (b.startMs ?? 0) - (a.startMs ?? 0));
-  return { live, samples: SAMPLES.map((s) => sampleTrace(s)), failed };
+  return { live, samples: LISTED_SAMPLES.map((s) => sampleTrace(s)), failed };
 }
 
 // A run id carries its start time (rYYYYMMDD-HHMM-xxxx, UTC). Used to tell "just queued, no record yet"

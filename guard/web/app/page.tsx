@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { NAME } from '@/lib/brand';
 import { AutoRefresh } from './auto-refresh';
 import { LocalTime } from './local-time';
-import { loadRuns, SAMPLES } from './run-data';
+import { LISTED_SAMPLES, loadRuns } from './run-data';
 import { TARGET } from './site';
-import { duration, phaseLabel, shortRef, sourceLabel, type Trace } from './trace';
+import { duration, headline, phaseLabel, shortRef, sourceLabel, type Trace } from './trace';
 import { TryIt } from './try-it';
 
 export const dynamic = 'force-dynamic';
@@ -19,9 +19,40 @@ const HOW: { title: string; who: string; text: string }[] = [
   { title: 'Hand over', who: 'owner', text: 'A fix that holds becomes a branch, a Vercel Preview and a draft pull request. You merge. If no fix holds, it asks you.' },
 ];
 
+const hotTag = (t: Trace) => t.stalled || t.asked > 0 || t.stalledTasks > 0;
+
+function Tags({ t }: { t: Trace }) {
+  return t.sample ? <span className="tag">Sample</span> : t.dryRun ? <span className="tag">Dry run</span> : null;
+}
+
+// A run with only its intake record has nothing to show yet: one line, never the headline.
+function QueuedRow({ t, now }: { t: Trace; now: number }) {
+  return (
+    <li>
+      <Link href={`/runs/${t.id}`} className="run-row queued">
+        <span className="run-when">
+          <span>{t.startMs !== null ? <LocalTime ms={t.startMs} /> : 'Time not recorded'}</span>
+        </span>
+        <span className="run-what">
+          <span>
+            Scan queued, waiting for the worker <Tags t={t} />
+          </span>
+          {t.stalled && t.lastMs !== null ? (
+            <span className="muted small">No worker claimed it in {duration(now - t.lastMs)}.</span>
+          ) : null}
+        </span>
+        <span className="run-counts" />
+        <span className="run-state">
+          <span className={`tag${t.stalled ? ' hot' : ''}`}>{t.stalled ? 'Stalled' : 'Waiting'}</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 function RunRow({ t, now }: { t: Trace; now: number }) {
+  if (t.phase === 'waiting') return <QueuedRow t={t} now={now} />;
   const scanned = Boolean(t.scanDone) || t.findings.length > 0;
-  const open = t.asked + (t.active ? 0 : t.inProgress);
   return (
     <li>
       <Link href={`/runs/${t.id}`} className="run-row">
@@ -32,24 +63,54 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
         <span className="run-what">
           <span>
             {TARGET.name}
-            {t.ref ? ` at ${shortRef(t.ref)}` : ''} {t.sample ? <span className="tag">Sample</span> : t.dryRun ? <span className="tag">Dry run</span> : null}
+            {t.ref ? ` at ${shortRef(t.ref)}` : ''} <Tags t={t} />
           </span>
           <span className="muted small">from {sourceLabel(t.source)}</span>
         </span>
-        {scanned ? (
-          <span className="run-counts">
-            <span><strong>{t.gotIn}</strong> {t.gotIn === 1 ? 'hole found' : 'holes found'}</span>
-            <span><strong>{t.fixed}</strong> fixed</span>
-            <span className={t.asked ? 'hot' : undefined}><strong>{t.asked}</strong> asked the owner</span>
-          </span>
-        ) : (
-          <span className="run-counts muted">No scan result yet</span>
-        )}
+        {scanned ? <Counts t={t} /> : <span className="run-counts muted">No scan result yet</span>}
         <span className="run-state">
-          <span className={`tag${open ? ' hot' : ''}`}>{phaseLabel(t)}</span>
+          <span className={`tag${hotTag(t) ? ' hot' : ''}`}>{phaseLabel(t)}</span>
+          {t.stalled && t.lastMs !== null ? (
+            <span className="muted small">
+              last step <LocalTime ms={t.lastMs} mode="time" />
+            </span>
+          ) : null}
         </span>
       </Link>
     </li>
+  );
+}
+
+// Counts from the finding states, the same ones the run page shows.
+function Counts({ t }: { t: Trace }) {
+  return (
+    <span className="run-counts">
+      <span><strong>{t.gotIn}</strong> got in</span>
+      <span><strong>{t.fixed}</strong> fixed</span>
+      {t.asked ? <span className="hot"><strong>{t.asked}</strong> blocked for the owner</span> : null}
+      {t.inProgress ? <span><strong>{t.inProgress}</strong> in progress</span> : null}
+      {t.stalledTasks ? <span className="hot"><strong>{t.stalledTasks}</strong> stalled</span> : null}
+    </span>
+  );
+}
+
+// The newest run whose scan finished, in one sentence.
+function Latest({ t }: { t: Trace }) {
+  return (
+    <section className="latest" aria-labelledby="latest-h">
+      <p className="label" id="latest-h">
+        {t.sample ? 'Sample run' : 'Latest finished scan'} {t.sample ? null : <Tags t={t} />}{' '}
+        <span className={`tag${hotTag(t) ? ' hot' : ''}`}>{phaseLabel(t)}</span>
+      </p>
+      <p className="latest-head">{headline(t)}</p>
+      <p className="muted small">
+        {TARGET.name}
+        {t.ref ? ` at ${shortRef(t.ref)}` : ''}, from {sourceLabel(t.source)}
+        {t.startMs !== null ? <>, <LocalTime ms={t.startMs} /></> : null}.{' '}
+        {t.stalled && t.lastMs !== null ? <>Stalled: last step at <LocalTime ms={t.lastMs} mode="time" />. </> : null}
+        <Link href={`/runs/${t.id}`}>Open the run and its trace</Link>
+      </p>
+    </section>
   );
 }
 
@@ -57,10 +118,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
   const { scan } = await searchParams;
   const { live, samples, failed } = await loadRuns();
   const now = Date.now();
-  // A queued scan that nobody claimed has nothing to show. It is counted below, not listed.
-  const listed = live.filter((t) => t.phase !== 'waiting' || t.active);
-  const unclaimed = live.length - listed.length;
+  const listed = live;
   const runs = listed.length ? listed.slice(0, SHOWN) : samples;
+  const latest = live.find((t) => t.scanDone) ?? samples.find((t) => t.scanDone);
   const anyActive = live.some((t) => t.active);
   return (
     <main className="wrap">
@@ -76,6 +136,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         </p>
       </section>
 
+      {latest ? <Latest t={latest} /> : null}
+
       <section aria-labelledby="runs-h">
         <h2 id="runs-h">Recent runs</h2>
         {failed ? <p className="note">The live run records could not be read just now. The sample runs below still open.</p> : null}
@@ -87,14 +149,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
             <RunRow key={t.id} t={t} now={now} />
           ))}
         </ol>
-        {listed.length || unclaimed ? (
+        {listed.length ? (
           <p className="muted small">
             {listed.length > SHOWN ? `Showing the latest ${SHOWN} of ${listed.length}. ` : ''}
-            {unclaimed ? `${unclaimed} queued ${unclaimed === 1 ? 'scan was' : 'scans were'} never claimed and ${unclaimed === 1 ? 'is' : 'are'} not listed. ` : ''}
             {listed.length ? (
               <>
                 Sample runs:{' '}
-                {SAMPLES.map((s, i) => (
+                {LISTED_SAMPLES.map((s, i) => (
                   <span key={s.id}>
                     {i ? ', ' : ''}
                     <Link href={`/runs/${s.id}`}>{s.label}</Link>

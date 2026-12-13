@@ -1,3 +1,5 @@
+import { TARGET } from './site';
+
 // Turns raw run records into what the pages show. Every field of a record is treated as optional,
 // so a half-finished or oddly shaped live run still renders. Pure functions, no I/O.
 
@@ -36,6 +38,17 @@ export interface Ev {
   round: number | null;
   data: Any;
 }
+export const ACTORS = ['intake', 'scanner', 'fixer', 'checker', 'reviewer', 'publisher', 'owner'] as const;
+// Who acted on a record: data.actor when the worker wrote one, else the role that writes this kind.
+export function actorOf(e: Ev, fallback: string): string {
+  const a = str(e.data.actor)?.toLowerCase();
+  return a && /^[a-z][\w-]{0,23}$/.test(a) ? a : fallback;
+}
+// The Board task a record belongs to: data.task when written, else the task of its finding or scan.
+export function taskOf(e: Ev | undefined, fallback?: string): string | undefined {
+  const t = e ? str(e.data.task) : undefined;
+  return t && /^[\w.:-]{1,80}$/.test(t) ? t : fallback;
+}
 
 function normalize(raw: unknown): Ev[] {
   const rows = arr(raw)
@@ -51,10 +64,19 @@ function normalize(raw: unknown): Ev[] {
 }
 
 // ---------- attack and flow results ----------
+export interface Probe {
+  request?: string;
+  status?: string;
+  contentType?: string;
+  snippet?: string;
+  gotIn: boolean | null;
+}
 export interface Evidence {
   request?: string;
   status?: string;
+  contentType?: string;
   snippet?: string;
+  probes: Probe[] | null; // every request the attack sent; null on older records
 }
 export interface Obs {
   id?: string;
@@ -69,9 +91,26 @@ export interface Flow {
   detail?: string;
 }
 
+function probeOf(v: unknown): Probe | null {
+  if (!isObj(v)) return null;
+  return {
+    request: str(v.request),
+    status: str(v.status),
+    contentType: str(v.contentType),
+    snippet: str(v.snippet),
+    gotIn: typeof v.gotIn === 'boolean' ? v.gotIn : null,
+  };
+}
 function evidenceOf(v: unknown): Evidence {
   const e = obj(v);
-  return { request: str(e.request), status: str(e.status), snippet: str(e.snippet) };
+  const probes = Array.isArray(e.probes) ? e.probes.map(probeOf).filter((p): p is Probe => p !== null) : [];
+  return {
+    request: str(e.request),
+    status: str(e.status),
+    contentType: str(e.contentType),
+    snippet: str(e.snippet),
+    probes: probes.length ? probes : null,
+  };
 }
 function obsOf(v: unknown): Obs | null {
   if (!isObj(v)) return null;
@@ -88,6 +127,68 @@ function flowsOf(v: unknown): Flow[] | null {
   return v.filter(isObj).map((f) => ({ name: str(f.name) ?? 'unnamed flow', ok: f.ok === true, detail: str(f.detail) }));
 }
 export const flowCount = (flows: Flow[] | null) => (flows ? { ok: flows.filter((f) => f.ok).length, total: flows.length } : null);
+
+// The requests of one attack result. Older records hold one request in the evidence fields, so it
+// becomes a single probe marked partial: the other requests of that attack were not recorded.
+export function probesOf(obs: Obs | null): { probes: Probe[]; partial: boolean } {
+  if (!obs) return { probes: [], partial: true };
+  const e = obs.evidence;
+  if (e.probes) return { probes: e.probes, partial: false };
+  if (!e.request && !e.status && !e.snippet) return { probes: [], partial: true };
+  return { probes: [{ request: e.request, status: e.status, contentType: e.contentType, snippet: e.snippet, gotIn: obs.gotIn }], partial: true };
+}
+
+export interface ProbeRow {
+  request: string;
+  before?: Probe;
+  after?: Probe;
+}
+// Lines up two attack results by request, in the order the attack sent them.
+export function alignProbes(before: Probe[], after: Probe[]): ProbeRow[] {
+  const rows: ProbeRow[] = [];
+  const rowFor = (request: string) => {
+    let r = rows.find((x) => x.request === request);
+    if (!r) rows.push((r = { request }));
+    return r;
+  };
+  for (const p of before) { const r = rowFor(p.request ?? 'request not recorded'); if (!r.before) r.before = p; }
+  for (const p of after) { const r = rowFor(p.request ?? 'request not recorded'); if (!r.after) r.after = p; }
+  return rows;
+}
+
+// What a blocked request did not return, by attack. Read with an HTTP status in front: "200, key not in body".
+const KEPT_OUT: Record<string, string> = {
+  A1: "alice's order not in body",
+  A2: 'customer data not in body',
+  A3: 'key not in body',
+  A4: 'real price charged',
+};
+// One request's result in a few words. A blocked request with a 2xx status says what was not in the body,
+// never just "blocked".
+export function probeResult(attackId: string | undefined, p: Probe): { text: string; gotIn: boolean | null } {
+  const code = num(p.status);
+  const status = p.status ?? 'no status';
+  if (p.gotIn === true) return { text: `${status}, got in`, gotIn: true };
+  if (p.gotIn === null) return { text: p.status ? `${status}, no verdict recorded` : 'no result recorded', gotIn: null };
+  let why: string;
+  if (code === undefined || code === 0) why = 'no response';
+  else if (code >= 200 && code < 300) why = (attackId && KEPT_OUT[attackId]) ?? 'protected data not in body';
+  else if (code >= 300 && code < 400) why = 'redirected';
+  else if (code === 401 || code === 403) why = 'refused';
+  else if (code === 404) why = 'not found';
+  else if (code >= 500) why = 'server error';
+  else why = 'refused';
+  return { text: code === undefined ? why : `${status}, ${why}`, gotIn: false };
+}
+// A short line for one attack result: the request that got in, or what each request returned.
+export function obsLine(attackId: string | undefined, obs: Obs | null): string {
+  const { probes } = probesOf(obs);
+  if (!probes.length) return '';
+  const hit = probes.find((p) => p.gotIn === true);
+  if (hit) return probeResult(attackId, hit).text;
+  const texts = [...new Set(probes.map((p) => probeResult(attackId, p).text))];
+  return texts.length > 3 ? `${probes.length} requests, none got in` : texts.join('; ');
+}
 
 // ---------- steps, read from one record each ----------
 export interface Fix {
@@ -172,6 +273,13 @@ function wasLive(e: Ev, effect: string): boolean {
   }
   return e.data.dryRun !== true;
 }
+// A commit or branch link is real only when the record says git pushes were live and it is not a sample.
+export const gitReal = (e: Ev, sample: boolean) => !sample && wasLive(e, 'git');
+// A task id from a dry run was never posted to the Board.
+export const boardReal = (e: Ev) => wasLive(e, 'board');
+const pathPart = (s: string) => s.split('/').map(encodeURIComponent).join('/');
+export const commitUrl = (sha: string) => (/^[0-9a-f]{7,40}$/i.test(sha) ? `${TARGET.repo}/commit/${sha}` : undefined);
+export const branchUrl = (branch: string) => `${TARGET.repo}/tree/${pathPart(branch)}`;
 const httpUrl = (v: unknown): string | undefined => {
   const s = str(v);
   return s && /^https?:\/\/[^\s<>"']+$/i.test(s) ? s : undefined;
@@ -199,7 +307,7 @@ function shipOf(e: Ev, sample: boolean, fallbackBranch?: string): Ship {
     preview,
     branch,
     repoUrl: repo?.[1],
-    branchUrl: repo && branch ? `${repo[1]}/tree/${branch.split('/').map(encodeURIComponent).join('/')}` : undefined,
+    branchUrl: real && branch ? branchUrl(branch) : undefined,
     filesUrl: repo && pr ? `${pr.replace(/\/+$/, '')}/files` : undefined,
     real,
     rounds: num(e.data.rounds) ?? e.round,
@@ -208,7 +316,13 @@ function shipOf(e: Ev, sample: boolean, fallbackBranch?: string): Ship {
 }
 
 // ---------- one finding: an attack that got in, and its fix task ----------
-export type FindingState = 'fixed' | 'asked' | 'working' | 'queued' | 'found';
+// One state per finding. Every count and label on the pages comes from it.
+//   fixed:   the fix held and the review passed, or a pull request was opened
+//   asked:   blocked for the owner (the fixer asked a question)
+//   working: a fix round is under way
+//   queued:  the fix task waits for the fixer (shown as in progress)
+//   stalled: working or queued, but the run has had no new record for 10 minutes
+export type FindingState = 'fixed' | 'asked' | 'working' | 'queued' | 'stalled';
 export interface Finding {
   id: string;
   title: string;
@@ -217,10 +331,12 @@ export interface Finding {
   events: Ev[];
   state: FindingState;
   rounds: number;
+  fixedRound: number | null; // the round whose fix held and passed review
   last: Check | null; // the latest re-attack
-  ship: Ship | null;
+  ship: Ship | null; // the pull request record, if one was written
   question?: string; // what the fixer asked the owner
   questionRound: number | null;
+  lastMs: number | null; // this task's latest record
 }
 
 function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: boolean): Finding {
@@ -231,11 +347,13 @@ function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: b
   const before: Obs | null =
     scanned ?? (queued ? { id, title: queuedTitle, gotIn: true, applicable: true, evidence: evidenceOf(queued.data.evidence) } : null);
 
-  let state: FindingState = queued ? 'queued' : 'found';
+  let state: FindingState = 'queued';
   let ship = null as Ship | null;
   let question: string | undefined;
   let questionRound: number | null = null;
+  let fixedRound: number | null = null;
   let branch: string | undefined;
+  let held: { round: number | null } | null = null; // the latest re-attack held, review pending
   for (const e of events) {
     if (e.kind === 'fix_round') branch = str(e.data.branch) ?? branch;
     if (e.kind === 'pr' || e.kind === 'done') {
@@ -243,43 +361,91 @@ function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: b
       const next = shipOf(e, sample, branch);
       ship = ship ? { ...ship, pr: ship.pr ?? next.pr, preview: ship.preview ?? next.preview, branch: ship.branch ?? next.branch } : next;
       state = 'fixed';
+      fixedRound = fixedRound ?? ship.rounds ?? e.round;
       question = undefined;
-    } else if (state === 'fixed') {
-      continue;
+    } else if (ship) {
+      continue; // a pull request is final
     } else if (e.kind === 'blocked') {
       state = 'asked';
       question = str(e.data.reason) ?? str(e.data.question) ?? 'The fixer asked the owner a question. The text was not recorded.';
       questionRound = e.round;
-    } else if (e.kind === 'fix_round' || e.kind === 'reattack' || e.kind === 'review') {
+      fixedRound = null;
+    } else if (e.kind === 'reattack') {
       state = 'working';
+      held = checkOf(e).held ? { round: e.round } : null;
+      fixedRound = null;
+    } else if (e.kind === 'review') {
+      const r = reviewOf(e);
+      if (held && !r.skipped && r.verdict === 'PASS' && (held.round === null || e.round === null || held.round === e.round)) {
+        state = 'fixed';
+        fixedRound = held.round ?? e.round;
+      } else {
+        state = 'working';
+      }
+      held = null;
+    } else if (e.kind === 'fix_round') {
+      state = 'working';
+      held = null;
+      fixedRound = null;
       question = undefined;
     }
   }
   const rounds = Math.max(0, events.filter((e) => e.kind === 'fix_round').length, ...events.map((e) => e.round ?? 0));
+  const times = events.map((e) => e.ms).filter((m): m is number => m !== null);
   return {
     id,
     title: scanned?.title ?? queuedTitle ?? last?.obs?.title ?? 'Attack',
-    task: str(queued?.data.task),
+    task: taskOf(queued),
     before,
     events,
     state,
     rounds,
+    fixedRound,
     last,
     ship,
     question,
     questionRound,
+    lastMs: times.length ? Math.max(...times) : null,
   };
+}
+
+export const STATE_LABEL: Record<FindingState, string> = {
+  fixed: 'Fixed',
+  asked: 'Blocked for the owner',
+  working: 'In progress',
+  queued: 'In progress',
+  stalled: 'Stalled',
+};
+// The short status of one finding, used on its badge and in the summary.
+export function findingStatus(f: Finding): string {
+  switch (f.state) {
+    case 'fixed':
+      return `Fixed${f.fixedRound ? ` in round ${f.fixedRound}` : ''}${f.ship ? '' : ', pull request not opened yet'}`;
+    case 'asked': return 'Blocked for the owner';
+    case 'working': return `In progress, round ${f.rounds || 1}`;
+    case 'queued': return 'In progress, waiting for the fixer';
+    case 'stalled': return 'Stalled';
+  }
 }
 
 // ---------- the whole run ----------
 export type Phase = 'waiting' | 'scanning' | 'clean' | 'working' | 'fixed' | 'asked';
-export interface Trace {
+export interface Counts {
+  gotIn: number; // findings: attacks that got in before any fix
+  fixed: number;
+  asked: number;
+  inProgress: number; // working or queued
+  stalledTasks: number; // stalled findings
+}
+export interface Trace extends Counts {
   id: string;
   sample: boolean;
   sampleNote?: string;
+  replay: { shown: number; total: number } | null; // the page shows only the first records
   events: Ev[];
   startMs: number | null; // first record
   lastMs: number | null; // latest record
+  lastEv: Ev | null;
   t0: number | null; // the deploy, else the first record
   source?: string;
   ref?: string;
@@ -293,27 +459,30 @@ export interface Trace {
   findings: Finding[];
   other: Ev[]; // records this page does not know, shown as they are
   applicable: number;
-  gotIn: number;
-  fixed: number;
-  asked: number;
-  inProgress: number;
-  checked: number; // findings with at least one re-attack
-  stillIn: number; // findings whose latest re-attack still got in, or that were never re-attacked
-  flowsAfter: { ok: number; total: number } | null; // on the fixed copies that shipped
+  prPending: number; // fixed, but no pull request record yet
+  flowsAfter: { ok: number; total: number } | null; // on the fixed copies
   minutesToFirstPr: number | null;
   phase: Phase;
-  active: boolean; // unfinished and still moving, so the page keeps refreshing
+  finished: boolean;
+  stalled: boolean; // unfinished and no new record for STALL_MS
+  live: boolean; // unfinished and still moving
+  active: boolean; // live and not a sample or replay, so the page keeps refreshing
   dryRun: boolean;
   fakeDroid: boolean;
 }
 
 const RUN_KINDS = new Set(['intake', 'scan']);
-const ACTIVE_WINDOW_MS = 30 * 60_000;
+export const STALL_MS = 10 * 60_000;
 
-export function buildTrace(id: string, raw: unknown, opts: { sample?: boolean; sampleNote?: string; now?: number } = {}): Trace {
+export function buildTrace(
+  id: string,
+  raw: unknown,
+  opts: { sample?: boolean; sampleNote?: string; now?: number; upto?: number } = {},
+): Trace {
   const sample = opts.sample === true;
-  const now = opts.now ?? Date.now();
-  const events = normalize(raw);
+  const all = normalize(raw);
+  const upto = opts.upto !== undefined && Number.isInteger(opts.upto) && opts.upto >= 0 && opts.upto < all.length ? opts.upto : null;
+  const events = upto === null ? all : all.slice(0, upto);
 
   const intake = events.find((e) => e.kind === 'intake');
   const scans = events.filter((e) => e.kind === 'scan');
@@ -335,30 +504,41 @@ export function buildTrace(id: string, raw: unknown, opts: { sample?: boolean; s
   const times = events.map((e) => e.ms).filter((m): m is number => m !== null);
   const startMs = times.length ? Math.min(...times) : null;
   const lastMs = times.length ? Math.max(...times) : null;
+  const lastEv = [...events].reverse().find((e) => e.ms === lastMs) ?? events.at(-1) ?? null;
+  // A replay looks at the run as it was just after its last shown record.
+  const now = upto !== null ? (lastMs ?? 0) : opts.now ?? Date.now();
   const deployed = toMs(intake?.data.deployedAt) ?? toMs(scanStart?.data.deployedAt) ?? toMs(scanDone?.data.deployedAt);
   // A deploy time that is after the first record, or days before it, is not a usable clock start.
   const t0 = deployed !== undefined && startMs !== null && deployed <= startMs && startMs - deployed < 24 * 3600_000 ? deployed : startMs;
 
-  const fixed = findings.filter((f) => f.state === 'fixed').length;
-  const asked = findings.filter((f) => f.state === 'asked').length;
-  const inProgress = findings.length - fixed - asked;
-  const prTimes = findings.map((f) => (f.state === 'fixed' ? f.ship?.ms : null)).filter((m): m is number => typeof m === 'number');
-  const shippedFlows = findings.filter((f) => f.state === 'fixed' && f.last?.flows?.length).map((f) => flowCount(f.last!.flows)!);
+  const open = findings.filter((f) => f.state === 'working' || f.state === 'queued').length;
+  const prPending = findings.filter((f) => f.state === 'fixed' && !f.ship).length;
+  const scanned = Boolean(scanDone) || findings.length > 0;
+  const finished = scanned && !open && !prPending;
+  const stalled = !finished && lastMs !== null && now - lastMs >= STALL_MS;
+  if (stalled) for (const f of findings) if (f.state === 'working' || f.state === 'queued') f.state = 'stalled';
 
-  const phase: Phase = !scanDone
-    ? findings.length
-      ? inProgress ? 'working' : asked ? 'asked' : 'fixed'
-      : scanStart ? 'scanning' : 'waiting'
-    : !findings.length ? 'clean' : inProgress ? 'working' : asked ? 'asked' : 'fixed';
-  const unfinished = phase === 'waiting' || phase === 'scanning' || phase === 'working';
+  const count = (s: FindingState) => findings.filter((f) => f.state === s).length;
+  const fixed = count('fixed');
+  const asked = count('asked');
+  const inProgress = count('working') + count('queued');
+  const prTimes = findings.map((f) => f.ship?.ms).filter((m): m is number => typeof m === 'number');
+  const fixedFlows = findings.filter((f) => f.state === 'fixed' && f.last?.flows?.length).map((f) => flowCount(f.last!.flows)!);
+
+  const phase: Phase = !scanned
+    ? scanStart ? 'scanning' : 'waiting'
+    : !findings.length ? 'clean' : open || prPending ? 'working' : asked ? 'asked' : 'fixed';
+  const live = !finished && !stalled && lastMs !== null;
 
   return {
     id,
     sample,
     sampleNote: opts.sampleNote,
+    replay: upto === null ? null : { shown: upto, total: all.length },
     events,
     startMs,
     lastMs,
+    lastEv,
     t0,
     source: str(intake?.data.source) ?? str(scanStart?.data.source),
     ref: str(scanDone?.data.ref) ?? str(scanStart?.data.ref) ?? str(intake?.data.ref),
@@ -366,7 +546,7 @@ export function buildTrace(id: string, raw: unknown, opts: { sample?: boolean; s
     intake,
     scanStart,
     scanDone,
-    scanTask: str(intake?.data.task) ?? str(scanStart?.data.task) ?? str(scanDone?.data.task),
+    scanTask: taskOf(intake) ?? taskOf(scanStart) ?? taskOf(scanDone),
     attacks,
     scanFlows,
     findings,
@@ -376,20 +556,38 @@ export function buildTrace(id: string, raw: unknown, opts: { sample?: boolean; s
     fixed,
     asked,
     inProgress,
-    checked: findings.filter((f) => f.last).length,
-    stillIn: findings.filter((f) => f.state !== 'fixed' && (f.last ? f.last.obs?.gotIn !== false : true)).length,
-    flowsAfter: shippedFlows.length
-      ? { ok: Math.min(...shippedFlows.map((c) => c.ok)), total: Math.max(...shippedFlows.map((c) => c.total)) }
+    stalledTasks: count('stalled'),
+    prPending,
+    flowsAfter: fixedFlows.length
+      ? { ok: Math.min(...fixedFlows.map((c) => c.ok)), total: Math.max(...fixedFlows.map((c) => c.total)) }
       : null,
     minutesToFirstPr: prTimes.length && t0 !== null ? Math.max(0, Math.round((Math.min(...prTimes) - t0) / 6000) / 10) : null,
     phase,
-    active: !sample && unfinished && lastMs !== null && now - lastMs < ACTIVE_WINDOW_MS,
+    finished,
+    stalled,
+    live,
+    active: live && !sample && upto === null,
     dryRun: events.some((e) => e.data.dryRun === true),
     fakeDroid: events.some((e) => e.data.droid === 'fake'),
   };
 }
 
 // ---------- small text helpers shared by the pages ----------
+const KIND_TEXT: Record<string, string> = {
+  intake: 'scan queued',
+  scan: 'scan',
+  fix_queued: 'fix task created',
+  fix_round: 'fix',
+  reattack: 're-attack',
+  review: 'review',
+  pr: 'pull request',
+  blocked: 'question to the owner',
+  done: 'task completed',
+};
+// A record named in a few words: "A2 round 2 fix".
+export function stepName(e: Ev): string {
+  return `${e.attack ? `${e.attack} ` : ''}${e.round ? `round ${e.round} ` : ''}${KIND_TEXT[e.kind] ?? e.kind}`;
+}
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const shortRef = (ref?: string) => (ref && /^[0-9a-f]{12,}$/i.test(ref) ? ref.slice(0, 7) : ref);
 
@@ -420,15 +618,45 @@ export function sourceLabel(source?: string): string {
     default: return source;
   }
 }
+// The run's one-word state, for tags.
 export function phaseLabel(t: Trace): string {
+  if (t.stalled) return 'Stalled';
   switch (t.phase) {
-    case 'waiting': return t.active ? 'Waiting for the scanner' : 'Never scanned';
-    case 'scanning': return t.active ? 'Scanning now' : 'Scan did not finish';
+    case 'waiting': return 'Scan queued';
+    case 'scanning': return 'Scanning now';
     case 'clean': return 'No holes found';
     case 'working':
-      if (!t.active) return 'Unfinished';
+      if (!t.inProgress && t.prPending) return 'Opening pull requests';
       return t.findings.some((f) => f.state === 'working') || t.fixed || t.asked ? 'Fixing now' : 'Waiting for the fixer';
-    case 'asked': return 'Asked the owner';
+    case 'asked': return 'Blocked for the owner';
     case 'fixed': return 'All fixed';
+  }
+}
+
+// The counts after the fix, in words, from the finding states: "2 fixed, 1 blocked for the owner".
+export function countsText(t: Counts): string {
+  const parts: string[] = [];
+  if (t.fixed) parts.push(t.fixed === t.gotIn ? (t.gotIn === 1 ? 'it is fixed' : t.gotIn === 2 ? 'both are fixed' : `all ${t.gotIn} are fixed`) : `${t.fixed} fixed`);
+  if (t.asked) parts.push(`${t.asked} blocked for the owner`);
+  if (t.inProgress) parts.push(`${t.inProgress} in progress`);
+  if (t.stalledTasks) parts.push(`${t.stalledTasks} stalled`);
+  return parts.join(', ');
+}
+
+// The run in one sentence. The run page uses it as its title and the home page as its headline.
+export function headline(t: Trace): string {
+  switch (t.phase) {
+    case 'waiting':
+      return t.stalled ? 'Scan queued, waiting for the worker. Stalled.' : 'Scan queued, waiting for the worker.';
+    case 'scanning':
+      return t.stalled ? 'The scan started and stalled before a result.' : 'The scanner is attacking a copy of the deploy now.';
+    case 'clean':
+      return t.applicable ? `None of the ${t.applicable} attacks got in.` : 'No attack got in.';
+    default: {
+      const rest = countsText(t);
+      const lead = `${plural(t.gotIn, 'attack')} got in.`;
+      if (!rest) return lead;
+      return `${lead} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`;
+    }
   }
 }

@@ -1,7 +1,9 @@
 // Shared pieces of the run pages: verdict pills, evidence panels, flow lists, diffs and timeline steps.
 import type { ReactNode } from 'react';
+import { CopyButton } from './copy-button';
 import { LocalTime } from './local-time';
-import { flowCount, offset, type Evidence, type Flow, type Obs, type Trace } from './trace';
+import { boardThreadUrl } from './site';
+import { alignProbes, flowCount, offset, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
 
 // ---------- verdicts ----------
 export function Verdict({ gotIn, again = false, big = false }: { gotIn: boolean | null | undefined; again?: boolean; big?: boolean }) {
@@ -16,32 +18,98 @@ export function ObsVerdict({ obs, again = false }: { obs: Obs; again?: boolean }
   return <Verdict gotIn={obs.gotIn} again={again} />;
 }
 
-// ---------- evidence ----------
-export function EvidenceLines({ evidence }: { evidence: Evidence }) {
-  const { request, status, snippet } = evidence;
-  if (!request && !status && !snippet) return <p className="muted small">No evidence was recorded.</p>;
+// ---------- evidence: every request an attack sent ----------
+function Result({ attackId, p, missing }: { attackId?: string; p?: Probe; missing: string }) {
+  if (!p) return <span className="muted">{missing}</span>;
+  const r = probeResult(attackId, p);
   return (
-    <dl className="ev">
-      <dt>Request</dt>
-      <dd className="mono">{request ?? 'not recorded'}</dd>
-      <dt>Status</dt>
-      <dd className="mono">{status ?? 'not recorded'}</dd>
-      <dt>Response</dt>
-      <dd className="mono">{snippet ?? 'not recorded'}</dd>
-    </dl>
+    <span className={r.gotIn === true ? 'res in' : r.gotIn === false ? 'res out' : 'res'}>
+      {r.text}
+      {p.contentType ? <span className="ctype">{p.contentType.split(';')[0]}</span> : null}
+    </span>
   );
 }
 
-// One half of a before and after pair.
-export function Side({ label, obs, again = false, empty }: { label: string; obs: Obs | null; again?: boolean; empty?: string }) {
+// Response bodies stay folded: they are raw JSON or HTML and make the page long on a phone.
+function Bodies({ rows }: { rows: { label: string; p?: Probe }[] }) {
+  const shown = rows.filter((r) => r.p?.snippet);
+  if (!shown.length) return null;
   return (
-    <div className={`side${obs?.gotIn === true ? ' in' : ''}`}>
-      <div className="side-head">
-        <span className="label">{label}</span>
-        {obs ? <Verdict gotIn={obs.gotIn} again={again} /> : <span className="pill wait">Not yet</span>}
-      </div>
-      {obs ? <EvidenceLines evidence={obs.evidence} /> : <p className="muted small">{empty ?? 'Not recorded.'}</p>}
-    </div>
+    <details className="fold">
+      <summary>Response bodies ({shown.length})</summary>
+      <dl className="bodies">
+        {shown.map((r, i) => (
+          <div key={i}>
+            <dt>{r.label}</dt>
+            <dd className="mono">{r.p!.snippet}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+// One attack result: each request it sent and what came back.
+export function ProbeList({ attackId, obs }: { attackId?: string; obs: Obs | null }) {
+  const { probes } = probesOf(obs);
+  if (!probes.length) return <p className="muted small">No evidence was recorded.</p>;
+  return (
+    <>
+      <table className="probes one">
+        <thead>
+          <tr>
+            <th scope="col">Request</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {probes.map((p, i) => (
+            <tr key={i} className={p.gotIn === true ? 'in' : undefined}>
+              <td className="mono req">{p.request ?? 'request not recorded'}</td>
+              <td><Result attackId={attackId} p={p} missing="not recorded" /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Bodies rows={probes.map((p) => ({ label: p.request ?? 'request', p }))} />
+    </>
+  );
+}
+
+// Before and after, lined up by request. A request one side did not send reads "not sent"; when a side
+// comes from an older record that kept only one request, it reads "not recorded".
+export function ProbeTable({ attackId, before, after, afterLabel }: { attackId?: string; before: Obs | null; after: Obs | null; afterLabel: string }) {
+  const b = probesOf(before);
+  const a = probesOf(after);
+  const rows = alignProbes(b.probes, a.probes);
+  if (!rows.length) return <p className="muted small">No evidence was recorded.</p>;
+  return (
+    <>
+      <table className="probes">
+        <thead>
+          <tr>
+            <th scope="col">Request</th>
+            <th scope="col">Before the fix</th>
+            <th scope="col">{afterLabel}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className={r.after?.gotIn === true ? 'in' : undefined}>
+              <td className="mono req">{r.request}</td>
+              <td data-label="Before"><Result attackId={attackId} p={r.before} missing={b.partial ? 'not recorded' : 'not sent'} /></td>
+              <td data-label="After"><Result attackId={attackId} p={r.after} missing={a.partial ? 'not recorded' : 'not sent'} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Bodies
+        rows={rows.flatMap((r) => [
+          { label: `Before: ${r.request}`, p: r.before },
+          { label: `After: ${r.request}`, p: r.after },
+        ])}
+      />
+    </>
   );
 }
 
@@ -52,10 +120,10 @@ export function Flows({ flows, label }: { flows: Flow[] | null; label: string })
   if (!count.total) return <p className="muted small">{label}: none ran.</p>;
   const failed = count.total - count.ok;
   return (
-    <div className="flows">
-      <p className="flows-head">
+    <details className="flows fold" open={failed > 0}>
+      <summary className="flows-head">
         {label}: <strong className={failed ? 'hot' : undefined}>{count.ok} of {count.total} pass</strong>
-      </p>
+      </summary>
       <ul>
         {flows.map((f, i) => (
           <li key={`${i}-${f.name}`} className={f.ok ? undefined : 'bad'}>
@@ -65,12 +133,13 @@ export function Flows({ flows, label }: { flows: Flow[] | null; label: string })
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
 
 // ---------- diff ----------
 const DIFF_MAX_LINES = 400;
+const DIFF_OPEN_LINES = 40; // a diff this short shows open, a longer one starts folded
 interface DiffLine {
   cls?: 'd-file' | 'd-hunk' | 'd-add' | 'd-del';
   text: string;
@@ -100,11 +169,16 @@ function diffLines(text: string): DiffLine[] {
   }
   return out;
 }
-export function Diff({ text }: { text: string }) {
+export function Diff({ text, title = 'Diff' }: { text: string; title?: string }) {
   const lines = diffLines(text);
   const shown = lines.slice(0, DIFF_MAX_LINES);
+  const added = lines.filter((l) => l.cls === 'd-add').length;
+  const removed = lines.filter((l) => l.cls === 'd-del').length;
   return (
-    <>
+    <details className="fold diff-fold" open={lines.length <= DIFF_OPEN_LINES}>
+      <summary>
+        {title}: {added} {added === 1 ? 'line' : 'lines'} added, {removed} removed
+      </summary>
       <pre className="diff">
         <code>
           {shown.map((line, i) => (
@@ -117,7 +191,7 @@ export function Diff({ text }: { text: string }) {
       {lines.length > shown.length ? (
         <p className="muted small">Showing the first {shown.length} of {lines.length} lines.</p>
       ) : null}
-    </>
+    </details>
   );
 }
 
@@ -129,13 +203,20 @@ export function MaybeLink({ href, real, children }: { href?: string; real: boole
   return <a href={href}>{children ?? href}</a>;
 }
 
+// A commit sha, linked when the commit was pushed.
+export function Sha({ sha, href }: { sha: string; href?: string }) {
+  const short = sha.slice(0, 7);
+  return href ? <a href={href} className="mono-id">{short}</a> : <span className="mono-id">{short}</span>;
+}
+
 // ---------- timeline ----------
 export const WHO: Record<string, string> = {
-  intake: 'Board profile. Turns a deploy into a scan task.',
+  intake: 'Turns a deploy into a scan task on the Board.',
   scanner: 'Board profile. Attacks a copy of the deploy.',
   fixer: 'Board profile. A Factory Droid with edit-only tools.',
   checker: 'Plain code, no model. Runs under the claim the fixer holds.',
   reviewer: 'Board profile. A read-only Factory Droid.',
+  publisher: 'Pushes the branch and opens the draft pull request. It cannot merge.',
   owner: 'The person who owns the app.',
 };
 
@@ -150,12 +231,34 @@ export function When({ ms, t0 }: { ms: number | null; t0: number | null }) {
   );
 }
 
+// A Board task id the owner can look up: copy it, or run the command. A dry-run id was never posted,
+// so it is printed as a stand-in. A sample's ids are never linked.
+export function TaskRef({ id, standIn = false, sample = false }: { id: string; standIn?: boolean; sample?: boolean }) {
+  if (standIn) {
+    return (
+      <p className="task-id">
+        Board task <span className="id">{id}</span> <span className="muted">(stand-in, never posted to the Board)</span>
+      </p>
+    );
+  }
+  const href = sample ? undefined : boardThreadUrl(id);
+  return (
+    <div className="task-id">
+      <span>
+        Board task {href ? <a className="id" href={href}>{id}</a> : <span className="id">{id}</span>} <CopyButton text={id} label="Copy id" />
+      </span>
+      <code className="cmd">vercel board read {id}</code>
+    </div>
+  );
+}
+
 export function Step({
   who,
   ms,
   trace,
   title,
   task,
+  taskStandIn,
   tone,
   ghost = false,
   note,
@@ -166,9 +269,10 @@ export function Step({
   trace: Trace;
   title: ReactNode;
   task?: string;
+  taskStandIn?: boolean;
   tone?: 'hot';
   ghost?: boolean; // not a recorded event: a missing record, or the owner's next step
-  note?: string;
+  note?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -179,11 +283,7 @@ export function Step({
       </div>
       <div className="step-body">
         <h4 className={tone === 'hot' ? 'hot' : undefined}>{title}</h4>
-        {task ? (
-          <p className="task-id">
-            Board task <span className="id">{task}</span>
-          </p>
-        ) : null}
+        {task ? <TaskRef id={task} standIn={taskStandIn ?? trace.dryRun} sample={trace.sample} /> : null}
         {children}
       </div>
     </li>
@@ -213,6 +313,14 @@ export function SourceNotes({ trace }: { trace: Trace }) {
     notes.push(
       <>
         <strong>Sample run, not a live one.</strong> {trace.sampleNote ?? 'Example records bundled with the site.'} Links in a sample are printed, not clickable.
+      </>,
+    );
+  }
+  if (trace.replay) {
+    notes.push(
+      <>
+        <strong>Replay.</strong> Showing the first {trace.replay.shown} of {trace.replay.total} records, as the run looked then.{' '}
+        <a href={`/runs/${trace.id}`}>Show the whole run</a>.
       </>,
     );
   }
