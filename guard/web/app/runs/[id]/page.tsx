@@ -7,7 +7,8 @@ import { LocalTime } from '../../local-time';
 import { loadRun, runIdTime } from '../../run-data';
 import { MaybeLink, SourceNotes, Verdict } from '../../run-view';
 import { TARGET } from '../../site';
-import { duration, findingStatus, headline, obsLine, phaseLabel, plural, shortRef, sourceLabel, stepName, type Finding, type Trace } from '../../trace';
+import { CheckChips, StatusDot } from '../../status';
+import { duration, findingStatus, findingTone, headline, obsLine, plural, runStatus, shortRef, startedBy, stepName, type Finding, type Trace } from '../../trace';
 import { IntakeStep, OtherStep, ScanDoneStep, ScanStartStep, TaskTrace } from './trace-steps';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,7 @@ function Score({ t }: { t: Trace }) {
   const scanned = Boolean(t.scanDone) || t.findings.length > 0;
   const total = t.applicable;
   const rest = [
-    t.asked ? `${t.asked} blocked for the owner` : null,
+    t.asked ? `${t.asked} ${t.asked === 1 ? 'needs' : 'need'} you` : null,
     t.inProgress ? `${t.inProgress} in progress` : null,
     t.stalledTasks ? `${t.stalledTasks} stalled` : null,
   ].filter(Boolean);
@@ -50,7 +51,7 @@ function Score({ t }: { t: Trace }) {
           </>
         )}
       </div>
-      <div className={`tile${scanned && (t.asked || t.stalledTasks) ? ' hot' : ''}`}>
+      <div className="tile">
         <p className="label">After the fix</p>
         {!scanned ? (
           <>
@@ -66,7 +67,7 @@ function Score({ t }: { t: Trace }) {
           <>
             <p className="tile-num">{t.fixed} of {t.gotIn}</p>
             <p className="tile-text">fixed</p>
-            {rest.length ? <p className={`tile-rest${t.asked || t.stalledTasks ? ' hot' : ''}`}>{rest.join(', ')}</p> : null}
+            {rest.length ? <p className="tile-rest">{rest.join(', ')}</p> : null}
           </>
         )}
       </div>
@@ -106,14 +107,14 @@ function Outcome({ f, t }: { f: Finding; t: Trace }) {
         : 'The fixer could not start. It asked the owner.';
     return (
       <>
-        <p><strong className="hot">{lead}</strong></p>
+        <p><StatusDot s={findingTone(f, t)} /> <strong>{lead}</strong></p>
         <p className="quote">{f.question}</p>
       </>
     );
   }
   if (f.state === 'stalled') {
     return (
-      <p className="hot">
+      <p className="muted">
         <strong>Stalled</strong>{f.rounds ? ` in round ${f.rounds}` : ' before the fixer claimed it'}. No new record since <LocalTime ms={since} mode="time" />.
       </p>
     );
@@ -131,6 +132,7 @@ function Results({ t }: { t: Trace }) {
             <p>
               <span className="aid">{f.id}</span> {f.title}
             </p>
+            <p className="chips"><CheckChips id={f.id} /></p>
             <p className="small">
               <a href={`#task-${f.id}`}>{f.task ? `Trace Board task ${f.task}` : 'Trace this task'}</a>
             </p>
@@ -211,17 +213,17 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       <p className="crumb"><Link href="/">All runs</Link></p>
       <p className="label">
         Run <span className="id">{t.id}</span> {t.sample ? <span className="tag">Sample</span> : t.dryRun ? <span className="tag">Dry run</span> : null}{' '}
-        <span className={`tag${t.phase === 'asked' || t.stalled ? ' hot' : ''}`}>{phaseLabel(t)}</span>
+        <StatusDot s={runStatus(t)} />
       </p>
       <h1>{headline(t)}</h1>
       <p className="meta">
         {TARGET.name}
-        {t.ref ? ` at ${shortRef(t.ref)}` : ''}, from {sourceLabel(t.source)}
+        {t.ref ? ` at ${shortRef(t.ref)}` : ''}, {startedBy(t.source)}
         {t.startMs !== null ? <>. Started <LocalTime ms={t.startMs} /></> : null}
         {took ? `. Records span ${took}` : ''}.
       </p>
       {t.stalled && t.lastMs !== null ? (
-        <p className="stall">
+        <p className="stall muted">
           Stalled. No new record for {duration(Date.now() - t.lastMs)}. The last step was {t.lastEv ? stepName(t.lastEv) : 'a record'} at <LocalTime ms={t.lastMs} />.
         </p>
       ) : null}

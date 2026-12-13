@@ -351,3 +351,31 @@ code, kbd, samp, pre { font-family: var(--mono); }
 /* Cut: no coloured left bars on rows that got in. The "Got in" badge says it. */
 .attacks li, .attacks li.in { border-left: 0; padding-left: 0; }
 .probes tr.in td.req { border-left: 0; padding-left: 0; }
+
+/* ==========================================================================
+   Status system: one meaning per colour, a small dot and a word.
+   ========================================================================== */
+:root {
+  --red: #b3261e;      /* open hole, got in */
+  --red-soft: #fcf0ee;
+  --green: #1a7f37;    /* fixed */
+  --green-soft: #eaf5ec;
+  --amber: #b45309;    /* needs you */
+  --amber-soft: #fdf3e7;
+  --blue: #0b62d6;     /* running */
+  --grey: #8b919b;     /* stalled or queued */
+}
+.status { display: inline-flex; align-items: baseline; gap: 7px; font-size: 14px; font-weight: 500; color: var(--ink); white-space: nowrap; }
+.status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--grey); align-self: center; }
+.status-detail { color: var(--muted); font-weight: 400; white-space: normal; }
+.s-red .dot { background: var(--red); }
+.s-green .dot { background: var(--green); }
+.s-amber .dot { background: var(--amber); }
+.s-blue .dot { background: var(--blue); }
+.s-grey .dot { background: var(--grey); }
+.s-ink .dot { background: var(--ink); }
+.s-amber .status-word { color: var(--amber); }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+.chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink); background: var(--bg); white-space: nowrap; }
+.chip-mono { font-family: var(--mono); font-size: 12px; }
+.tile-rest { color: var(--ink); }

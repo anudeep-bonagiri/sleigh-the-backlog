@@ -5,7 +5,8 @@ import { LocalTime } from './local-time';
 import { Proof } from './proof';
 import { LISTED_SAMPLES, loadRuns } from './run-data';
 import { TARGET } from './site';
-import { duration, phaseLabel, shortRef, sourceLabel, type Trace } from './trace';
+import { StatusDot } from './status';
+import { duration, runStatus, shortRef, startedBy, type Trace } from './trace';
 import { TryIt } from './try-it';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +20,6 @@ const HOW: { title: string; who: string; text: string }[] = [
   { title: 'Check', who: 'checker and reviewer', text: 'The same attack runs against the fixed copy, with your normal flows. A read-only Droid reviews the evidence. Up to 3 rounds.' },
   { title: 'Hand over', who: 'owner', text: 'A fix that holds becomes a branch, a Vercel Preview and a draft pull request. You merge. If no fix holds, it asks you.' },
 ];
-
-const hotTag = (t: Trace) => t.stalled || t.asked > 0 || t.stalledTasks > 0;
 
 function Tags({ t }: { t: Trace }) {
   return t.sample ? <span className="tag">Sample</span> : t.dryRun ? <span className="tag">Dry run</span> : null;
@@ -44,7 +43,7 @@ function QueuedRow({ t, now }: { t: Trace; now: number }) {
         </span>
         <span className="run-counts" />
         <span className="run-state">
-          <span className={`tag${t.stalled ? ' hot' : ''}`}>{t.stalled ? 'Stalled' : 'Waiting'}</span>
+          <StatusDot s={runStatus(t)} plain />
         </span>
       </Link>
     </li>
@@ -66,16 +65,11 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
             {TARGET.name}
             {t.ref ? ` at ${shortRef(t.ref)}` : ''} <Tags t={t} />
           </span>
-          <span className="muted small">from {sourceLabel(t.source)}</span>
+          <span className="muted small">{startedBy(t.source)}</span>
         </span>
         {scanned ? <Counts t={t} /> : <span className="run-counts muted">No scan result yet</span>}
         <span className="run-state">
-          <span className={`tag${hotTag(t) ? ' hot' : ''}`}>{phaseLabel(t)}</span>
-          {t.stalled && t.lastMs !== null ? (
-            <span className="muted small">
-              last step <LocalTime ms={t.lastMs} mode="time" />
-            </span>
-          ) : null}
+          <StatusDot s={runStatus(t)} />
         </span>
       </Link>
     </li>
@@ -88,9 +82,9 @@ function Counts({ t }: { t: Trace }) {
     <span className="run-counts">
       <span><strong>{t.gotIn}</strong> got in</span>
       <span><strong>{t.fixed}</strong> fixed</span>
-      {t.asked ? <span className="hot"><strong>{t.asked}</strong> blocked for the owner</span> : null}
+      {t.asked ? <span><strong>{t.asked}</strong> needs you</span> : null}
       {t.inProgress ? <span><strong>{t.inProgress}</strong> in progress</span> : null}
-      {t.stalledTasks ? <span className="hot"><strong>{t.stalledTasks}</strong> stalled</span> : null}
+      {t.stalledTasks ? <span><strong>{t.stalledTasks}</strong> stalled</span> : null}
     </span>
   );
 }

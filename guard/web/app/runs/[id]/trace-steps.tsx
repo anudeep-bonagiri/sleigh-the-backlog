@@ -3,13 +3,14 @@ import type { ReactNode } from 'react';
 import { LocalTime } from '../../local-time';
 import { Diff, Facts, Flows, MaybeLink, ObsVerdict, ProbeList, ProbeTable, Sha, Step, Verdict } from '../../run-view';
 import { TARGET } from '../../site';
+import { CheckChips, StatusDot } from '../../status';
 import {
   actorOf,
   boardReal,
   branchUrl,
   checkOf,
   commitUrl,
-  findingStatus,
+  findingTone,
   fixOf,
   flowCount,
   gitReal,
@@ -95,7 +96,7 @@ export function IntakeStep({ t }: { t: Trace }) {
       />
       {e.data.dryRun === true ? <p className="muted small">Dry run: the task was logged, not posted to the Board.</p> : null}
       {!t.scanStart && !t.scanDone ? (
-        <p className={t.stalled ? 'hot' : 'live'}>
+        <p className={t.stalled ? 'muted' : 'live'}>
           {t.stalled ? 'Stalled: no worker claimed the scan task.' : 'Scan queued, waiting for the worker.'}
         </p>
       ) : null}
@@ -112,7 +113,7 @@ export function ScanStartStep({ t }: { t: Trace }) {
         Next it boots {shortRef(str(e.data.ref)) ?? 'the deployed commit'} as a throwaway copy and attacks the copy, never the live app.
       </p>
       {!t.scanDone ? (
-        <p className={t.stalled ? 'hot' : 'live'}>{t.stalled ? 'Stalled: no scan result was recorded after this.' : 'Scanning now.'}</p>
+        <p className={t.stalled ? 'muted' : 'live'}>{t.stalled ? 'Stalled: no scan result was recorded after this.' : 'Scanning now.'}</p>
       ) : null}
     </Step>
   );
@@ -318,7 +319,7 @@ function AskStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
   const verdict = str(e.data.verdict);
   const said = str(e.data.reason) ?? str(e.data.question);
   return (
-    <Step {...stepOf(e, 'fixer', f.task)} trace={t} tone="hot" title="Asked the owner and blocked the task">
+    <Step {...stepOf(e, 'fixer', f.task)} trace={t} title="Asked the owner: needs you">
       <div className="ask">
         <p className="label">{!said || said.includes('?') ? 'Question for the owner' : 'Message for the owner'}</p>
         <p className="quote">{said ?? 'The question was not recorded.'}</p>
@@ -390,7 +391,7 @@ function NextStep({ f, t }: { f: Finding; t: Trace }): ReactNode {
   }
   if (f.state === 'stalled') {
     return (
-      <li className="step-wait hot">
+      <li className="step-wait">
         Stalled. No new record since <LocalTime ms={since} mode="time" />
         {f.rounds ? `, in round ${f.rounds}` : ', before the fixer claimed the task'}. Nothing waits on the owner yet.
       </li>
@@ -426,7 +427,6 @@ export function TaskTrace({ f, t }: { f: Finding; t: Trace }) {
     }
   }
   steps.push(<NextStep key="next" f={f} t={t} />);
-  const hot = f.state === 'asked' || f.state === 'stalled';
   return (
     <section className="task" id={`task-${f.id}`}>
       <header className="task-head">
@@ -435,6 +435,7 @@ export function TaskTrace({ f, t }: { f: Finding; t: Trace }) {
           <h3>
             <span className="aid">{f.id}</span> {f.title}
           </h3>
+          <p className="chips"><CheckChips id={f.id} /></p>
         </div>
         <div className="task-ba">
           <span className="small muted">Before</span>
@@ -442,7 +443,7 @@ export function TaskTrace({ f, t }: { f: Finding; t: Trace }) {
           <span aria-hidden="true">&rarr;</span>
           <span className="small muted">After</span>
           {f.last ? <Verdict gotIn={f.last.obs?.gotIn} again /> : <span className="pill wait">Not yet</span>}
-          <span className={`tag${hot ? ' hot' : ''}`}>{findingStatus(f)}</span>
+          <StatusDot s={findingTone(f, t)} />
         </div>
       </header>
       <ol className="trace">{steps}</ol>

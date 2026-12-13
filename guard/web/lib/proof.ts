@@ -1,15 +1,8 @@
 // Picks the one finding the home page shows first, as proof: a request that got in before the fix and
 // the same request after it. Built on the Trace objects from loadRuns() and the finding states in
 // app/trace.ts. Pure functions, no I/O.
+import { plainTitle } from './checks';
 import { alignProbes, findingStatus, headline, probesOf, reviewOf, type Finding, type Probe, type Trace } from '@/app/trace';
-
-// Plain words for each attack, for people who do not read HTTP.
-const PLAIN: Record<string, string> = {
-  A1: "Any signed-in user could read anyone's order, with their name, email and address.",
-  A2: "Anyone could download every customer's name, email and address.",
-  A3: 'Anyone could open /api/debug and read the payments key.',
-  A4: 'Checkout trusted the price the browser sent.',
-};
 
 export interface Part {
   text: string;
@@ -155,7 +148,7 @@ function build(t: Trace, f: Finding): Proof {
     sample: t.sample,
     startMs: t.startMs,
     headline: headline(t),
-    title: PLAIN[f.id] ?? f.title,
+    title: plainTitle(f.id, f.title),
     request: splitRequest(before.request!),
     before: { status: before.status, parts: marked(f.id, before.snippet ?? '') },
     after: {
