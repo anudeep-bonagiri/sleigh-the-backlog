@@ -46,15 +46,22 @@ guard-web (Next.js on Vercel)
    /  and /runs/[id]   -> public read-only run pages (run records from Vercel Blob)
    |
    v  Board tasks (claim with leases, labels, needs)
-guard-worker (Node, runs on the MacBook during the event)
+guard-worker (Node, runs on the MacBook during the event; one process, four Board profiles)
    scanner  : claim step=scan -> Sandbox.create(elf-orders@sha) -> build + start -> attacks + smoke
-              -> one fix task per attack that got in [step=fix, attack=<id>, run=<id>]
+              -> per attack that got in, one plan in one write: fix, review (needs fix), publish (needs review)
+                 [step=fix|review|publish, attack, run, ref, try, scan=<scan task>]; scan thread found=<n>
    fixer    : claim step=fix -> git worktree on branch guard/<run>-<attack>
-              -> Droid SDK session (edit-only tools, Gateway model) -> structured result + git diff
-   reviewer : read-only Droid session with ~/.factory/droids/evidence-check.md as its prompt -> PASS/FAIL/BLOCKED
-   checker  : push branch -> Sandbox from branch -> same attacks + smoke (plain code)
-              -> still open: round 2 with new evidence (same Droid session, max 3)  | unsure: tasks block, ask owner
-   shipper  : gh pr create --draft, wait for branch Preview, reply in thread, tasks complete with before/after
+              -> Droid SDK session (edit-only tools, Gateway model) -> commit
+              -> checker: push branch -> Sandbox from branch -> same attacks + smoke (plain code)
+              -> still open: next round with new evidence (max 3) | held: complete "held in round N at <sha> on <branch>"
+              -> not held after 3 rounds: block, ask the owner
+   reviewer : claim step=review -> read-only Droid (~/.factory/droids/evidence-check.md) on the fixer's result
+              and run records -> PASS: complete, verdict=pass on the fix thread, check mark on the handover
+              | BLOCKED: block for the owner | FAIL: next try with the reviewer's gaps as a note
+   publisher: claim step=publish -> gh pr create --draft, complete with the PR link at once,
+              Preview from the Vercel API (newest READY deployment of the branch) in a reply; scan thread fixed=<n>
+   owner    : replies on a blocked task. "yes" on a review approves it (publish becomes ready); any other
+              text cancels the try and files the next plan with the reply as a quoted note for the fixer
    every step writes a run record to Vercel Blob for the public page
 ```
 
@@ -95,17 +102,27 @@ Modules: `board.ts` (wraps `vercel board ... --json` with `--as <role>`), `sandb
 URL, stop), `droid.ts` (fixer and reviewer sessions), `git.ts` (worktree, branch, push, PR), `runs.ts`
 (run record to Blob), `main.ts` (claims tasks in a loop).
 
-Board usage (CLI, user's `vercel login`, profiles `intake`, `scanner`, `fixer`, `reviewer`):
+Board usage (CLI, user's `vercel login`, profiles `intake`, `scanner`, `fixer`, `reviewer`, `publisher`):
 ```
 vercel board channels create factory-security --private
-vercel board tasks claim --ready factory-security/ --label step=scan --wait 10m --json --as scanner
+vercel board tasks claim --ready factory-security --label step=scan --wait 10m --json --as scanner
 vercel board reply "<id>" --file evidence.md --as scanner
-vercel board tasks create factory-security "Fix A1: any user can read any order" --label step=fix --label attack=A1 --label run=<run> --as scanner
-vercel board tasks claim --ready factory-security/ --label step=fix --wait 10m --json --as fixer
+vercel board tasks create factory-security --file plan.json --idempotency-key <run>-<attack> --json --as scanner
+vercel board label "<scan id>" found=3 fixed=0 --as scanner
+vercel board tasks claim --ready factory-security --label step=fix --wait 10m --json --as fixer
 vercel board tasks renew "<id>" --as fixer          # during long Droid rounds
-vercel board tasks block "<id>" "<question for the owner>" --as fixer
-vercel board tasks complete "<id>" "A1: got in before, blocked after (round 2). PR #4. Preview <url>" --as fixer
+vercel board tasks complete "<id>" "held in round 2 at <sha> on guard/<run>-a1: ..." --as fixer
+vercel board tasks claim --ready factory-security --label step=review --json --as reviewer
+vercel board label "<fix id>" verdict=pass --as reviewer
+vercel board react "<fixer handover reply>" white_check_mark --as reviewer
+vercel board tasks block "<id>" "<question for the owner>" --kind needs_input --as reviewer
+vercel board tasks claim --ready factory-security --label step=publish --json --as publisher
+vercel board tasks complete "<id>" "Draft PR <url>" --as publisher
+vercel board tasks factory-security --state blocked --json      # owner steering, every pass
+vercel board tasks unblock "<id>" --as reviewer                  # after an owner's "yes"
+vercel board tasks cancel "<id>" "Owner asked for another try" --as fixer
 ```
+plan.json is `[{ key: "fix", text, labels }, { key: "review", needs: [{ key: "fix" }] }, { key: "publish", needs: [{ key: "review" }] }]`.
 Long text goes in `--file` or `--attach`. Never put `$` or backticks inline.
 
 Sandbox (`@vercel/sandbox`, auth from `vercel link` + `vercel env pull` in `guard/`):
@@ -142,8 +159,12 @@ Shipper: `gh pr create --draft` with diagnosis, before/after table, smoke table,
 and "Merging is your call." Then reply in the Board thread and complete the task. Never merge. Per the Board
 docs, a Board message is not proof a person approved, so approval is the GitHub review and merge.
 
-Owner steering (stretch, high value for the demo): after posting, `vercel board wait --re <root> --after
-<last>`; if the owner replies with a constraint ("don't touch login"), run another round with it.
+Owner steering (built): each loop pass lists blocked tasks in factory-security and reads the replies a
+person (not one of our profiles) posted after the worker's "Blocked:" reply. "yes" or "approve" on a
+blocked review: the review is unblocked with approved=owner, the reviewer claims it and completes it as
+"owner approved", and publish becomes ready. Any other text on a blocked fix or review: the try's open
+tasks are canceled and a new fix, review, publish plan is filed with the reply as a quoted note for the
+fixer. The note is data; it never changes the fixer's tools or limits. Merging stays on GitHub.
 
 Done when: one deploy of elf-orders produces, with no hands: a scan task, 3 fix tasks, 3 draft PRs with
 Previews, and 3 completed tasks with before/after, in under 15 minutes.

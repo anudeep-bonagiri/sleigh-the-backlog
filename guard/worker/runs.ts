@@ -1,7 +1,7 @@
 // Run records: one JSON file per step at runs/<run>/<seq>.json in Vercel Blob. The seq is a zero-padded
 // epoch-ms plus a counter, so list() sorts by time and a new record never overwrites (no CDN staleness).
 // Every record is also written to guard/worker/.runs/ so the web app can show it in local dev.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { redactDeep } from '../attacks/redact.ts';
 import { config, GUARD_DIR } from './config.ts';
@@ -53,4 +53,18 @@ export async function record(
     await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken, ...(kind === 'pr' ? { cacheControlMaxAge: 60 } : {}) });
   }, undefined).catch((e: Error) => log(`blob put failed (run continues): ${e.message}`));
   return { now, seq };
+}
+
+// The local copy of a run's records, oldest first. The reviewer and the publisher read the fixer's
+// evidence here: same machine, same worker, and the same records the run page shows.
+export function readRecords(run: string, attack?: string): RunEvent[] {
+  const dir = join(LOCAL_RUNS_DIR, run);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => {
+      try { return JSON.parse(readFileSync(join(dir, f), 'utf8')) as RunEvent; } catch { return null; }
+    })
+    .filter((e): e is RunEvent => !!e && (!attack || e.attack === attack));
 }

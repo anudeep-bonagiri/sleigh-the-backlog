@@ -110,19 +110,55 @@ export async function openDraftPr(wt: Worktree, rawTitle: string, rawBody: strin
   }, `https://github.com/${config.elfRepo || 'OWNER/elf-orders'}/pull/0-dry-run`);
 }
 
-// GUESS: the Vercel GitHub integration records a GitHub deployment per branch push, whose status
-// carries environment_url = the Preview URL. Poll it for up to `timeoutMs`.
-export async function waitForPreview(branch: string, timeoutMs = 6 * 60_000): Promise<string | null> {
-  return effect('gh', `gh api repos/${config.elfRepo || '<ELF_REPO>'}/deployments?ref=${branch} -> statuses[0].environment_url (poll up to ${timeoutMs / 60000}m)`, async () => {
+// The branch Preview, from the Vercel API. GitHub has no deployment records for these branches (the
+// Vercel Git integration does not create them here), so this asks Vercel for the project's newest
+// deployments and picks the newest READY one built from the branch.
+export interface VercelDeployment {
+  url?: string;
+  state?: string;
+  readyState?: string;
+  created?: number;
+  createdAt?: number;
+  meta?: { githubCommitRef?: string };
+}
+
+/** The newest deployment of the branch: its Preview URL when READY, or why there is none yet. */
+export function pickPreview(deps: VercelDeployment[], branch: string): { url: string | null; state: string } {
+  const mine = deps
+    .filter((d) => d.meta?.githubCommitRef === branch && d.url)
+    .sort((a, b) => (b.created ?? b.createdAt ?? 0) - (a.created ?? a.createdAt ?? 0));
+  const ready = mine.find((d) => (d.readyState ?? d.state) === 'READY');
+  if (ready) return { url: `https://${ready.url}`, state: 'READY' };
+  return { url: null, state: mine[0] ? String(mine[0].readyState ?? mine[0].state ?? 'unknown') : 'none' };
+}
+
+// Polls for up to timeoutMs. Network errors and slow builds are retried, never thrown: the caller
+// replies with the link when there is one, and otherwise says it is pending.
+export async function waitForPreview(branch: string, timeoutMs = 8 * 60_000): Promise<string | null> {
+  const path = `/v6/deployments?projectId=${config.elfProjectId}&teamId=${config.vercelTeamId}&limit=20`;
+  return effect('gh', `vercel api "${path}" -> newest READY deployment with meta.githubCommitRef=${branch} (poll up to ${timeoutMs / 60000}m)`, async () => {
     const end = Date.now() + timeoutMs;
+    let last = '';
     while (Date.now() < end) {
-      const deps = JSON.parse(await execOk('gh', ['api', `repos/${config.elfRepo}/deployments?ref=${encodeURIComponent(branch)}&per_page=5`]));
-      for (const d of deps) {
-        const statuses = JSON.parse(await execOk('gh', ['api', `repos/${config.elfRepo}/deployments/${d.id}/statuses?per_page=5`]));
-        const ok = statuses.find((s: any) => s.state === 'success' && s.environment_url);
-        if (ok) return ok.environment_url as string;
+      const r = await exec('vercel', ['api', path], { timeoutMs: 60_000 });
+      let found: { url: string | null; state: string } | null = null;
+      if (r.code === 0) {
+        try {
+          found = pickPreview(JSON.parse(r.stdout).deployments ?? [], branch);
+        } catch (e) {
+          log(`preview ${branch}: could not read the deployments list: ${(e as Error).message}`);
+        }
+      } else {
+        log(`preview ${branch}: vercel api exited ${r.code}, retrying`);
       }
-      await new Promise((r) => setTimeout(r, 15_000));
+      if (found?.url) return found.url;
+      if (found && (found.state === 'ERROR' || found.state === 'CANCELED')) {
+        log(`preview ${branch}: the newest deployment is ${found.state}`);
+        return null;
+      }
+      if (found && found.state !== last) log(`preview ${branch}: ${found.state === 'none' ? 'no deployment yet' : found.state}`);
+      last = found?.state ?? last;
+      await new Promise((res) => setTimeout(res, 15_000));
     }
     return null;
   }, `https://elf-orders-git-${branch.replace(/[^a-z0-9]+/g, '-')}-dry-run.vercel.app`);

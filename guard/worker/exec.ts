@@ -13,21 +13,40 @@ export function exec(
   opts: { cwd?: string; input?: string; env?: Record<string, string>; timeoutMs?: number } = {},
 ): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
+    // Its own process group, so a timeout kills what it started too. Seen live: `vercel` is a node
+    // wrapper around a native binary. Killing only the wrapper left the binary holding stdout, so
+    // 'close' never came and the worker hung on a Board call forever.
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
       env: { ...process.env, ...opts.env },
       stdio: ['pipe', 'pipe', 'pipe'],
+      detached: true,
     });
     let stdout = '';
     let stderr = '';
-    const timer = opts.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs) : undefined;
+    let done = false;
+    const finish = (code: number) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    };
+    const timer = opts.timeoutMs
+      ? setTimeout(() => {
+          try { if (child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+          // Do not wait for the pipes: something outside the group may still hold them.
+          setTimeout(() => finish(-1), 2000);
+        }, opts.timeoutMs)
+      : undefined;
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', reject);
-    child.on('close', (code) => {
+    child.on('error', (e) => {
+      if (done) return;
+      done = true;
       if (timer) clearTimeout(timer);
-      resolve({ code: code ?? -1, stdout, stderr });
+      reject(e);
     });
+    child.on('close', (code) => finish(code ?? -1));
     if (opts.input !== undefined) child.stdin.end(opts.input);
     else child.stdin.end();
   });

@@ -20,3 +20,17 @@ test('no rows, no matches', () => {
   assert.equal(guardPrsByAttack([]).size, 0);
   assert.equal(guardPrsByAttack([{ number: 1 }, { title: '[guard] no colon after the id' }]).size, 0);
 });
+
+test('picks the newest READY deployment of the branch', async () => {
+  const { pickPreview } = await import('./git.ts');
+  const deps = [
+    { url: 'elf-new.vercel.app', readyState: 'BUILDING', created: 30, meta: { githubCommitRef: 'guard/r1-a1' } },
+    { url: 'elf-ready.vercel.app', readyState: 'READY', created: 20, meta: { githubCommitRef: 'guard/r1-a1' } },
+    { url: 'elf-old.vercel.app', readyState: 'READY', created: 10, meta: { githubCommitRef: 'guard/r1-a1' } },
+    { url: 'elf-other.vercel.app', readyState: 'READY', created: 40, meta: { githubCommitRef: 'guard/r1-a2' } },
+    { url: 'elf-main.vercel.app', state: 'READY', created: 50, meta: { githubCommitRef: 'main' } },
+  ];
+  assert.deepEqual(pickPreview(deps, 'guard/r1-a1'), { url: 'https://elf-ready.vercel.app', state: 'READY' });
+  assert.deepEqual(pickPreview(deps.slice(0, 1), 'guard/r1-a1'), { url: null, state: 'BUILDING' });
+  assert.deepEqual(pickPreview(deps, 'guard/none'), { url: null, state: 'none' });
+});

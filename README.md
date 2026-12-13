@@ -41,6 +41,26 @@ What to look at on the run page:
 - The note under the run title, if there is one. It marks a sample run, a dry run or a run with a stand-in
   fixer. A live run has no note.
 
+## How the work moves on the Board
+
+Each step is a task in the private Board channel `factory-security`, claimed by its own profile:
+
+- `intake` (the site) files a scan task.
+- `scanner` claims it, attacks a copy, and files one plan per hole that got in: a fix task, a review task
+  that waits for the fix, and a publish task that waits for the review. The scan thread gets `found=<n>`,
+  then `fixed=<n>` as fixes are published.
+- `fixer` claims the fix, writes the change with a Factory Droid, attacks a fresh build of it, and completes
+  with "held in round N at <sha> on <branch>".
+- `reviewer` claims the review, checks the evidence and the diff with a read-only Droid, labels the fix
+  thread `verdict=pass`, puts a check mark on the fixer's handover reply and completes.
+- `publisher` claims the publish task, opens the draft PR, completes with its link, and replies with the
+  Preview link when Vercel has built it.
+
+To inspect a run: `vercel board tasks factory-security --label run=<run> --state all`. Each task's thread
+is the work log of the profile that did it. A blocked task waits for a reply in its thread: "yes" on a
+blocked review publishes anyway (a draft PR; merging stays on GitHub), and any other reply goes to the
+fixer as a quoted note for a new try.
+
 The submission text is in `docs/SUBMISSION.md`. The video script is in `docs/VIDEO_SCRIPT.md`.
 
 - `PLAN.md`: the full plan, judging map, timeline, demo script, cut order. Read this first.

@@ -13,17 +13,54 @@ import { isLive, log, showArgv } from './effects.ts';
 import { exec } from './exec.ts';
 import type { BoardTask } from './types.ts';
 
-export type Role = 'scanner' | 'fixer' | 'reviewer';
-export type Step = 'scan' | 'fix';
+export type Role = 'scanner' | 'fixer' | 'reviewer' | 'publisher';
+export type Step = 'scan' | 'fix' | 'review' | 'publish';
+
+/** One task of a plan file: `needs` names other keys of the same plan. */
+export interface PlanTask {
+  key: string;
+  text: string;
+  labels: Record<string, string>;
+  needs?: string[];
+}
+
+/** A task as `vercel board tasks <channel> --json` lists it. */
+export interface TaskView extends BoardTask {
+  state: string;
+  needs: string[];
+  result: string | null;
+  /** Actor holding the claim right now (vercel:user:...+fixer), if any. */
+  claimedBy: string | null;
+}
+
+/** One reply in a task's thread. kind is "person" or "agent". */
+export interface ThreadReply {
+  id: string;
+  text: string;
+  author: string;
+  kind: string;
+  at: string;
+}
 
 export interface Board {
   claimNext(step: Step, as: Role, wait: string): Promise<BoardTask | null>;
   createTask(title: string, body: string, labels: Record<string, string>, as: Role, key: string): Promise<string>;
-  reply(id: string, text: string, as: Role, attach?: string): Promise<void>;
+  /** Every task of a plan in one write. Returns plan key -> task id. */
+  createPlan(tasks: PlanTask[], as: Role, key: string): Promise<Record<string, string>>;
+  /** Returns the reply's message id (null in a dry run that has none). */
+  reply(id: string, text: string, as: Role, attach?: string): Promise<string | null>;
   renew(id: string, as: Role): Promise<void>;
   complete(id: string, result: string, as: Role): Promise<void>;
   block(id: string, question: string, as: Role): Promise<void>;
   fail(id: string, reason: string, as: Role): Promise<void>;
+  /** As the task's owner (any of our profiles): ready again. */
+  unblock(id: string, as: Role): Promise<void>;
+  /** As the task's owner: ends a task that has not completed. */
+  cancel(id: string, reason: string, as: Role): Promise<void>;
+  label(id: string, labels: Record<string, string>, as: Role): Promise<void>;
+  react(id: string, emoji: string, as: Role): Promise<void>;
+  list(state: string, label?: string): Promise<TaskView[]>;
+  replies(id: string): Promise<ThreadReply[]>;
 }
 
 const tmp = mkdtempSync(join(tmpdir(), 'guard-board-'));
@@ -44,12 +81,19 @@ const ch = () => config.boardChannel;
 // argv builders, shared by the real and the dry board so the dry log is exactly what would run.
 export const argv = {
   claim: (step: Step, as: Role, wait: string) =>
-    ['board', 'tasks', 'claim', '--ready', ch(), '--label', `step=${step}`, ...(step === 'scan' && config.claimFrom ? ['--from', config.claimFrom] : []), '--wait', wait, '--json', '--as', as],
+    ['board', 'tasks', 'claim', '--ready', ch(), '--label', `step=${step}`, ...(step === 'scan' && config.claimFrom ? ['--from', config.claimFrom] : []), '--wait', wait, '--lease', config.claimLease, '--json', '--as', as],
   create: (title: string, labels: Record<string, string>, as: Role, key: string) => [
     'board', 'tasks', 'create', ch(), '-',
     ...Object.entries(labels).flatMap(([k, v]) => ['--label', `${k}=${inline(v, 200)}`]),
     '--idempotency-key', key, '--json', '--as', as,
   ],
+  plan: (file: string, as: Role, key: string) => ['board', 'tasks', 'create', ch(), '--file', file, '--idempotency-key', key, '--json', '--as', as],
+  unblock: (id: string, as: Role) => ['board', 'tasks', 'unblock', id, '--json', '--as', as],
+  cancel: (id: string, reason: string, as: Role) => ['board', 'tasks', 'cancel', id, inline(reason), '--json', '--as', as],
+  label: (id: string, labels: Record<string, string>, as: Role) => ['board', 'label', id, ...Object.entries(labels).map(([k, v]) => `${k}=${inline(v, 200)}`), '--json', '--as', as],
+  react: (id: string, emoji: string, as: Role) => ['board', 'react', id, emoji, '--json', '--as', as],
+  list: (state: string, label?: string) => ['board', 'tasks', ch(), '--state', state, ...(label ? ['--label', label] : []), '-n', '100', '--json'],
+  read: (id: string) => ['board', 'read', id, '--json'],
   reply: (id: string, file: string, as: Role, attach?: string) =>
     ['board', 'reply', id, '--file', file, ...(attach ? ['--attach', attach] : []), '--json', '--as', as],
   renew: (id: string, as: Role) => ['board', 'tasks', 'renew', id, '--json', '--as', as],
@@ -96,6 +140,42 @@ export function parseTask(json: any): BoardTask {
   };
 }
 
+// A listed or created message with its task state: { id, text, labels, task: { state, needs, result, claim } }.
+export function parseView(m: any): TaskView {
+  const t = parseTask(m);
+  const st = m?.task ?? {};
+  return {
+    ...t,
+    state: String(st.state ?? m?.labels?.['board.task'] ?? ''),
+    needs: Array.isArray(st.needs) ? st.needs.map((n: any) => String(n?.id ?? n)) : [],
+    result: st.result == null ? null : String(st.result),
+    claimedBy: st.claim?.actor ? String(st.claim.actor) : null,
+  };
+}
+
+// `tasks create --file plan.json --json` prints { tasks: [message, ...] } with no plan keys. Each plan
+// here has one task per step, so a key is matched by the step label, then by position.
+export function planIds(plan: PlanTask[], json: any): Record<string, string> {
+  const made: TaskView[] = (Array.isArray(json?.tasks) ? json.tasks : []).map((m: any) => parseView(m?.message ?? m));
+  const out: Record<string, string> = {};
+  plan.forEach((p, i) => {
+    const hit = made.find((m) => p.labels.step && m.labels.step === p.labels.step) ?? made[i];
+    if (hit) out[p.key] = hit.id;
+  });
+  return out;
+}
+
+// `read <id> --json` -> { message, replies: [{ id, text, createdAt, author: { id, kind } }], cursor }
+export function parseReplies(json: any): ThreadReply[] {
+  return (Array.isArray(json?.replies) ? json.replies : []).map((r: any) => ({
+    id: String(r.id),
+    text: String(r.text ?? ''),
+    author: String(r.author?.id ?? r.by?.actor ?? ''),
+    kind: String(r.author?.kind ?? (r.by?.profile ? 'agent' : 'person')),
+    at: String(r.createdAt ?? ''),
+  }));
+}
+
 // "20s" / "10m" / "1h" -> ms, for the exec timeout around a claim's --wait.
 function durationMs(d: string): number {
   const m = /^(\d+)(ms|s|m|h)?$/.exec(d.trim());
@@ -114,13 +194,16 @@ class CliBoard implements Board {
     try { json = raw ? JSON.parse(raw) : undefined; } catch { /* text output */ }
     return { ok: r.code === 0, json, reason: json?.reason ?? json?.error?.code, raw };
   }
-  private async must(args: string[], input?: string) {
-    const r = await this.run(args, input);
+  private async must(args: string[], input?: string, timeoutMs?: number) {
+    const r = await this.run(args, input, timeoutMs);
     if (!r.ok) throw new Error(`vercel ${args.slice(0, 3).join(' ')} failed: ${r.reason ?? r.raw.slice(0, 400)}`);
     return r.json;
   }
   async claimNext(step: Step, as: Role, wait: string) {
-    const r = await this.run(argv.claim(step, as, wait), undefined, durationMs(wait) + 180_000);
+    // Seen live: a claim can land on the board and the CLI then hang with no output, so the worker never
+    // gets the claim. A short lease (renewed every minute while a task is worked) and a short timeout
+    // keep such a task out of the queue for a few minutes at most.
+    const r = await this.run(argv.claim(step, as, wait), undefined, durationMs(wait) + 60_000);
     if (!r.ok) {
       if (r.reason === 'nothing_ready' || r.reason === 'timeout') return null;
       throw new Error(`claim failed: ${r.reason ?? (r.raw.slice(0, 400) || 'no output (killed after the exec timeout?)')}`);
@@ -129,7 +212,21 @@ class CliBoard implements Board {
       this.sawClaim = true;
       log(`board claim --json keys: ${Object.keys(r.json ?? {}).join(', ')}`);
     }
-    return parseTask(r.json);
+    const t = parseTask(r.json);
+    log(`claimed ${t.id} (step=${step}) as ${r.json?.task?.task?.claim?.actor ?? as}, lease until ${r.json?.claim?.until ?? '?'}`);
+    return t;
+  }
+  async createPlan(tasks: PlanTask[], as: Role, key: string) {
+    const file = join(tmp, `plan-${++tmpN}.json`);
+    writeFileSync(file, JSON.stringify(tasks.map((t) => ({
+      key: t.key,
+      text: t.text,
+      labels: Object.fromEntries(Object.entries(t.labels).map(([k, v]) => [k, inline(v, 200)])),
+      ...(t.needs?.length ? { needs: t.needs.map((k) => ({ key: k })) } : {}),
+    }))));
+    const ids = planIds(tasks, await this.must(argv.plan(file, as, key)));
+    if (Object.keys(ids).length !== tasks.length) throw new Error(`plan ${key}: made ${Object.keys(ids).length} of ${tasks.length} tasks`);
+    return ids;
   }
   async createTask(title: string, body: string, labels: Record<string, string>, as: Role, key: string) {
     // Task text goes through stdin ("-"): `tasks create --file` means a plan, not text.
@@ -137,7 +234,9 @@ class CliBoard implements Board {
     return parseTask(json).id;
   }
   async reply(id: string, text: string, as: Role, attach?: string) {
-    await this.must(argv.reply(id, textFile(text), as, attach));
+    const json = await this.must(argv.reply(id, textFile(text), as, attach));
+    const mid = pick(json, 'message.id', 'id');
+    return mid ? String(mid) : null;
   }
   async renew(id: string, as: Role) {
     const r = await this.run(argv.renew(id, as));
@@ -146,36 +245,102 @@ class CliBoard implements Board {
   async complete(id: string, result: string, as: Role) { await this.must(argv.complete(id, result, as)); }
   async block(id: string, q: string, as: Role) { await this.must(argv.block(id, q, as)); }
   async fail(id: string, reason: string, as: Role) { await this.must(argv.fail(id, reason, as)); }
+  async unblock(id: string, as: Role) { await this.must(argv.unblock(id, as), undefined, 60_000); }
+  // Seen live: cancel can land on the board and then print nothing until it is killed. Short timeouts
+  // here, and the callers check the task state again on the next pass instead of trusting the exit.
+  async cancel(id: string, reason: string, as: Role) { await this.must(argv.cancel(id, reason, as), undefined, 60_000); }
+  async label(id: string, labels: Record<string, string>, as: Role) { await this.must(argv.label(id, labels, as), undefined, 60_000); }
+  async react(id: string, emoji: string, as: Role) { await this.must(argv.react(id, emoji, as), undefined, 60_000); }
+  async list(state: string, label?: string) {
+    const json = await this.must(argv.list(state, label), undefined, 90_000);
+    return (Array.isArray(json?.tasks) ? json.tasks : []).map((t: any) => parseView(t?.message ?? t));
+  }
+  async replies(id: string) { return parseReplies(await this.must(argv.read(id), undefined, 90_000)); }
+}
+
+// In-memory board for GUARD_DRY_RUN: tasks keep a state, and a task that needs another becomes
+// claimable only once that one completed, as on the real board.
+interface DryTask extends BoardTask {
+  step: Step;
+  state: string;
+  needs: string[];
+  result: string | null;
+  replies: ThreadReply[];
 }
 
 class DryBoard implements Board {
-  private queue: (BoardTask & { step: Step })[] = [];
+  private tasks: DryTask[] = [];
   private n = 0;
   constructor(seed: { labels: Record<string, string>; text: string }) {
-    this.queue.push({ id: `dry-${++this.n}`, step: 'scan', text: seed.text, labels: { step: 'scan', ...seed.labels } });
+    this.add('scan', seed.text, { step: 'scan', ...seed.labels });
     log(`DRY board   (seeded the queue with one scan task, as /api/intake/deploy would: labels ${JSON.stringify(seed.labels)})`);
+  }
+  private add(step: Step, text: string, labels: Record<string, string>, needs: string[] = []): string {
+    const id = `dry-${++this.n}`;
+    this.tasks.push({ id, step, text, labels, state: needs.length ? 'waiting' : 'ready', needs, result: null, replies: [] });
+    return id;
+  }
+  private get(id: string) { return this.tasks.find((t) => t.id === id); }
+  private set(id: string, state: string, result: string | null = null) {
+    const t = this.get(id);
+    if (!t) return;
+    t.state = state;
+    if (result !== null) t.result = result;
+    if (state === 'completed') {
+      for (const w of this.tasks) if (w.state === 'waiting' && w.needs.every((n) => this.get(n)?.state === 'completed')) w.state = 'ready';
+    }
   }
   private show(args: string[], note = '') { log(`DRY board   vercel ${showArgv(args)}${note ? `   # ${note}` : ''}`); }
   async claimNext(step: Step, as: Role, wait: string) {
-    const i = this.queue.findIndex((t) => t.step === step);
-    if (i < 0) return null;
-    const [t] = this.queue.splice(i, 1);
+    const t = this.tasks.find((x) => x.step === step && x.state === 'ready');
+    if (!t) return null;
+    t.state = 'claimed';
     this.show(argv.claim(step, as, wait), `-> ${t.id}`);
-    return t;
+    return { id: t.id, text: t.text, labels: t.labels };
   }
   async createTask(title: string, body: string, labels: Record<string, string>, as: Role, key: string) {
-    const id = `dry-${++this.n}`;
+    const id = this.add(labels.step as Step, `${title}\n\n${body}`, labels);
     this.show(argv.create(title, labels, as, key), `stdin: ${JSON.stringify(title)} + ${body.length} chars -> ${id}`);
-    this.queue.push({ id, step: labels.step as Step, text: `${title}\n\n${body}`, labels });
     return id;
   }
+  async createPlan(plan: PlanTask[], as: Role, key: string) {
+    const ids: Record<string, string> = {};
+    for (const p of plan) ids[p.key] = this.add(p.labels.step as Step, p.text, p.labels, (p.needs ?? []).map((k) => ids[k]));
+    this.show(argv.plan(join(tmp, 'plan.json'), as, key), plan.map((p) => `${p.key}=${ids[p.key]}${p.needs?.length ? ` needs ${p.needs.join(',')}` : ''}`).join(' '));
+    return ids;
+  }
   async reply(id: string, text: string, as: Role, attach?: string) {
+    const t = this.get(id);
+    const mid = `${id}-r${(t?.replies.length ?? 0) + 1}`;
+    t?.replies.push({ id: mid, text, author: `dry+${as}`, kind: 'agent', at: new Date().toISOString() });
     this.show(argv.reply(id, textFile(text), as, attach), `${text.length} chars: ${JSON.stringify(text.split('\n')[0].slice(0, 80))}`);
+    return mid;
   }
   async renew(id: string, as: Role) { this.show(argv.renew(id, as)); }
-  async complete(id: string, result: string, as: Role) { this.show(argv.complete(id, result, as)); }
-  async block(id: string, q: string, as: Role) { this.show(argv.block(id, q, as)); }
-  async fail(id: string, reason: string, as: Role) { this.show(argv.fail(id, reason, as)); }
+  async complete(id: string, result: string, as: Role) { this.set(id, 'completed', result); this.show(argv.complete(id, result, as)); }
+  async block(id: string, q: string, as: Role) { this.set(id, 'blocked'); this.show(argv.block(id, q, as)); }
+  async fail(id: string, reason: string, as: Role) { this.set(id, 'failed'); this.show(argv.fail(id, reason, as)); }
+  async unblock(id: string, as: Role) {
+    const t = this.get(id);
+    this.set(id, t && t.needs.every((n) => this.get(n)?.state === 'completed') ? 'ready' : 'waiting');
+    this.show(argv.unblock(id, as));
+  }
+  async cancel(id: string, reason: string, as: Role) { this.set(id, 'canceled'); this.show(argv.cancel(id, reason, as)); }
+  async label(id: string, labels: Record<string, string>, as: Role) {
+    const t = this.get(id);
+    if (t) Object.assign(t.labels, labels);
+    this.show(argv.label(id, labels, as));
+  }
+  async react(id: string, emoji: string, as: Role) { this.show(argv.react(id, emoji, as)); }
+  async list(state: string, label?: string) {
+    const [k, v] = label ? [label.slice(0, label.indexOf('=')), label.slice(label.indexOf('=') + 1)] : ['', ''];
+    const open = ['waiting', 'ready', 'claimed', 'blocked'];
+    return this.tasks
+      .filter((t) => state === 'all' || t.state === state || (state === 'open' && open.includes(t.state)))
+      .filter((t) => !k || t.labels[k] === v)
+      .map((t) => ({ id: t.id, text: t.text, labels: t.labels, state: t.state, needs: t.needs, result: t.result, claimedBy: null }));
+  }
+  async replies(id: string) { return [...(this.get(id)?.replies ?? [])]; }
 }
 
 // Every text that goes to the Board passes redact() here, for the real and the dry board alike, so the
@@ -184,11 +349,19 @@ function redacting(b: Board): Board {
   return {
     claimNext: (step, as, wait) => b.claimNext(step, as, wait),
     createTask: (title, body, labels, as, key) => b.createTask(redact(title), redact(body), labels, as, key),
+    createPlan: (tasks, as, key) => b.createPlan(tasks.map((t) => ({ ...t, text: redact(t.text) })), as, key),
     reply: (id, text, as, attach) => b.reply(id, redact(text), as, attach),
     renew: (id, as) => b.renew(id, as),
     complete: (id, result, as) => b.complete(id, redact(result), as),
     block: (id, q, as) => b.block(id, redact(q), as),
     fail: (id, reason, as) => b.fail(id, redact(reason), as),
+    unblock: (id, as) => b.unblock(id, as),
+    cancel: (id, reason, as) => b.cancel(id, redact(reason), as),
+    // Label values are ids and counts, except the owner's quoted reply, so they go through redact() too.
+    label: (id, labels, as) => b.label(id, Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, redact(v)])), as),
+    react: (id, emoji, as) => b.react(id, emoji, as),
+    list: (state, label) => b.list(state, label),
+    replies: (id) => b.replies(id),
   };
 }
 
