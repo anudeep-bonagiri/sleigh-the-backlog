@@ -19,6 +19,7 @@ export interface Totals {
   asked: number;
   firstPr: number | null; // minutes, median over runs that opened one
   firstPrRuns: number;
+  distinct: number; // distinct holes: one per check that got in, however many scans found it
 }
 
 export function totalsOf(live: Trace[]): Totals {
@@ -28,6 +29,7 @@ export function totalsOf(live: Trace[]): Totals {
   return {
     runs: live.length,
     found: live.reduce((n, t) => n + t.gotIn, 0),
+    distinct: new Set(live.flatMap((t) => t.findings.map((f) => f.id))).size,
     fixed: live.reduce((n, t) => n + t.fixed, 0),
     prs: prUrls.size,
     asked: live.reduce((n, t) => n + t.asked, 0),
@@ -55,7 +57,7 @@ export function TotalsStrip({ live }: { live: Trace[] }) {
   const across = `across ${runs(t.runs)}`;
   return (
     <dl className="tiles" aria-label={`Totals across ${runs(t.runs)}`}>
-      <Tile label="Holes found" value={String(t.found)} sub={across} />
+      <Tile label="Holes found" value={String(t.distinct)} sub={t.found > t.distinct ? `got in ${t.found} times ${across}` : across} />
       <Tile label="Fixes that held" tone="green" value={String(t.fixed)} sub="re-attacked and reviewed" />
       <Tile label="Draft pull requests" value={String(t.prs)} sub="opened by the loop" />
       <Tile label="Needs you" tone="amber" value={String(t.asked)} sub={t.asked ? 'waiting for an answer' : 'nothing waiting'} />
