@@ -1,0 +1,20 @@
+{
+  "name": "guard-attacks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plain-code attack and smoke suite for the elf-orders demo app. No model calls.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "attack": "tsx cli.ts",
+    "test": "tsx --test allowlist.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

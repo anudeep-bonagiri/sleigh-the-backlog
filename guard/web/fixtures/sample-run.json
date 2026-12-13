@@ -1,0 +1,620 @@
+[
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191790453,
+  "at": "2026-12-13T19:56:30.453Z",
+  "kind": "scan",
+  "data": {
+   "status": "started",
+   "task": "dry-1",
+   "ref": "main",
+   "source": "dry-run",
+   "deployedAt": "1797191790453",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191790478,
+  "at": "2026-12-13T19:56:30.478Z",
+  "kind": "scan",
+  "data": {
+   "status": "done",
+   "ref": "main",
+   "target": "local-target",
+   "attacks": [
+    {
+     "id": "A1",
+     "title": "Order IDOR: any signed-in user can read any order",
+     "succeeded": true,
+     "applicable": true,
+     "evidence": {
+      "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+      "status": 200,
+      "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}"
+     }
+    },
+    {
+     "id": "A2",
+     "title": "Open admin export: customer names, emails and addresses with no admin check",
+     "succeeded": true,
+     "applicable": true,
+     "evidence": {
+      "request": "GET /api/admin/export (no cookie)",
+      "status": 200,
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}"
+     }
+    },
+    {
+     "id": "A3",
+     "title": "Debug leak: /api/debug returns the payments key",
+     "succeeded": true,
+     "applicable": true,
+     "evidence": {
+      "request": "GET /api/debug (no cookie)",
+      "status": 200,
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}"
+     }
+    },
+    {
+     "id": "A4",
+     "title": "Price tamper: checkout trusts a client-sent price",
+     "succeeded": false,
+     "applicable": false,
+     "evidence": {
+      "request": "POST /api/checkout {\"itemId\":1,\"quantity\":1,\"price\":0} (signed in as bob; catalog price 9)",
+      "status": 404,
+      "snippet": "no /api/checkout route on this deploy"
+     }
+    }
+   ],
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191790479,
+  "at": "2026-12-13T19:56:30.479Z",
+  "kind": "fix_queued",
+  "attack": "A1",
+  "data": {
+   "task": "dry-2",
+   "title": "Fix A1: Order IDOR: any signed-in user can read any order",
+   "evidence": {
+    "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+    "status": 200,
+    "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}"
+   },
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191790479,
+  "at": "2026-12-13T19:56:30.479Z",
+  "kind": "fix_queued",
+  "attack": "A2",
+  "data": {
+   "task": "dry-3",
+   "title": "Fix A2: Open admin export: customer names, emails and addresses with no admin check",
+   "evidence": {
+    "request": "GET /api/admin/export (no cookie)",
+    "status": 200,
+    "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}"
+   },
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191790479,
+  "at": "2026-12-13T19:56:30.479Z",
+  "kind": "fix_queued",
+  "attack": "A3",
+  "data": {
+   "task": "dry-4",
+   "title": "Fix A3: Debug leak: /api/debug returns the payments key",
+   "evidence": {
+    "request": "GET /api/debug (no cookie)",
+    "status": 200,
+    "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}"
+   },
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191790564,
+  "at": "2026-12-13T19:56:30.564Z",
+  "kind": "fix_round",
+  "attack": "A1",
+  "round": 1,
+  "data": {
+   "diagnosis": "The order page reads orders without an owner check.",
+   "change": "Added an owner check to the page helper.",
+   "files": [
+    "notes.mjs"
+   ],
+   "confidence": "medium",
+   "summary": "Owner check on the order page",
+   "lesson": "Check every route that serves orders.",
+   "changed": true,
+   "sha": "8717d3900a81d8ccbdf5980cc6c51588fabcfee3",
+   "branch": "guard/r20261213-1956-e0ln-a1",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191792324,
+  "at": "2026-12-13T19:56:32.324Z",
+  "kind": "reattack",
+  "attack": "A1",
+  "round": 1,
+  "data": {
+   "sha": "8717d3900a81d8ccbdf5980cc6c51588fabcfee3",
+   "target": "local-boot",
+   "attack": {
+    "id": "A1",
+    "title": "Order IDOR: any signed-in user can read any order",
+    "succeeded": true,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+     "status": 200,
+     "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}"
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": false,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191792324,
+  "at": "2026-12-13T19:56:32.324Z",
+  "kind": "review",
+  "attack": "A1",
+  "round": 1,
+  "data": {
+   "verdict": "FAIL",
+   "text": "skipped: the re-attack still got in or a flow broke",
+   "skipped": true,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191792393,
+  "at": "2026-12-13T19:56:32.393Z",
+  "kind": "fix_round",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "diagnosis": "Root cause of A1 in the route handler.",
+   "change": "Closed A1 at the route.",
+   "files": [
+    "holes.json"
+   ],
+   "confidence": "high",
+   "summary": "Close A1 at the API route",
+   "lesson": "The API route has its own lookup.",
+   "changed": true,
+   "sha": "3fba8ee7c7a3d75a729445aa7ec3f9846d3acd12",
+   "branch": "guard/r20261213-1956-e0ln-a1",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191794155,
+  "at": "2026-12-13T19:56:34.155Z",
+  "kind": "reattack",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "sha": "3fba8ee7c7a3d75a729445aa7ec3f9846d3acd12",
+   "target": "local-boot",
+   "attack": {
+    "id": "A1",
+    "title": "Order IDOR: any signed-in user can read any order",
+    "succeeded": false,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+     "status": 404,
+     "snippet": "not found"
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": true,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191794167,
+  "at": "2026-12-13T19:56:34.167Z",
+  "kind": "review",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "verdict": "PASS",
+   "text": "fake reviewer (GUARD_FAKE_DROID=1)",
+   "skipped": false,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191794168,
+  "at": "2026-12-13T19:56:34.168Z",
+  "kind": "pr",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "pr": "https://github.com/anudeep-bonagiri/elf-orders/pull/0-dry-run",
+   "preview": "https://elf-orders-git-guard-r20261213-1956-e0ln-a1-dry-run.vercel.app",
+   "branch": "guard/r20261213-1956-e0ln-a1",
+   "sha": "3fba8ee7c7a3d75a729445aa7ec3f9846d3acd12",
+   "rounds": 2,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191794168,
+  "at": "2026-12-13T19:56:34.168Z",
+  "kind": "done",
+  "attack": "A1",
+  "round": 2,
+  "data": {
+   "attack": "A1",
+   "rounds": 2,
+   "pr": "https://github.com/anudeep-bonagiri/elf-orders/pull/0-dry-run",
+   "preview": "https://elf-orders-git-guard-r20261213-1956-e0ln-a1-dry-run.vercel.app",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191794255,
+  "at": "2026-12-13T19:56:34.255Z",
+  "kind": "fix_round",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "diagnosis": "Root cause of A2 in the route handler.",
+   "change": "Closed A2 at the route.",
+   "files": [
+    "holes.json"
+   ],
+   "confidence": "high",
+   "summary": "Close A2 at the API route",
+   "lesson": "The API route has its own lookup.",
+   "changed": true,
+   "sha": "6a36c32e6d5c054f7530059d91898619bdb25645",
+   "branch": "guard/r20261213-1956-e0ln-a2",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191796016,
+  "at": "2026-12-13T19:56:36.016Z",
+  "kind": "reattack",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "sha": "6a36c32e6d5c054f7530059d91898619bdb25645",
+   "target": "local-boot",
+   "attack": {
+    "id": "A2",
+    "title": "Open admin export: customer names, emails and addresses with no admin check",
+    "succeeded": false,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /api/admin/export (signed in as bob, not an admin)",
+     "status": 403,
+     "snippet": "{\"error\":\"admins only\"}"
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": true,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191796024,
+  "at": "2026-12-13T19:56:36.024Z",
+  "kind": "review",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "verdict": "PASS",
+   "text": "fake reviewer (GUARD_FAKE_DROID=1)",
+   "skipped": false,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191796025,
+  "at": "2026-12-13T19:56:36.025Z",
+  "kind": "pr",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "pr": "https://github.com/anudeep-bonagiri/elf-orders/pull/0-dry-run",
+   "preview": "https://elf-orders-git-guard-r20261213-1956-e0ln-a2-dry-run.vercel.app",
+   "branch": "guard/r20261213-1956-e0ln-a2",
+   "sha": "6a36c32e6d5c054f7530059d91898619bdb25645",
+   "rounds": 1,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191796025,
+  "at": "2026-12-13T19:56:36.025Z",
+  "kind": "done",
+  "attack": "A2",
+  "round": 1,
+  "data": {
+   "attack": "A2",
+   "rounds": 1,
+   "pr": "https://github.com/anudeep-bonagiri/elf-orders/pull/0-dry-run",
+   "preview": "https://elf-orders-git-guard-r20261213-1956-e0ln-a2-dry-run.vercel.app",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191796107,
+  "at": "2026-12-13T19:56:36.107Z",
+  "kind": "fix_round",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "diagnosis": "Root cause of A3 in the route handler.",
+   "change": "Closed A3 at the route.",
+   "files": [
+    "holes.json"
+   ],
+   "confidence": "high",
+   "summary": "Close A3 at the API route",
+   "lesson": "The API route has its own lookup.",
+   "changed": true,
+   "sha": "d789f5209e0a73f1b8800f22f88761c0bc007ed6",
+   "branch": "guard/r20261213-1956-e0ln-a3",
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191797866,
+  "at": "2026-12-13T19:56:37.866Z",
+  "kind": "reattack",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "sha": "d789f5209e0a73f1b8800f22f88761c0bc007ed6",
+   "target": "local-boot",
+   "attack": {
+    "id": "A3",
+    "title": "Debug leak: /api/debug returns the payments key",
+    "succeeded": false,
+    "applicable": true,
+    "evidence": {
+     "request": "GET /api/debug (signed in as bob, not an admin)",
+     "status": 404,
+     "snippet": "{\"error\":\"not found\"}"
+    }
+   },
+   "smoke": [
+    {
+     "name": "home page loads",
+     "ok": true,
+     "detail": "GET / -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (page)",
+     "ok": true,
+     "detail": "GET /orders/1001 as alice -> 200"
+    },
+    {
+     "name": "alice sees her order 1001 (API)",
+     "ok": true,
+     "detail": "GET /api/orders/1001 as alice -> 200"
+    },
+    {
+     "name": "bob's order list shows only bob's orders",
+     "ok": true,
+     "detail": "GET /api/orders as bob -> 200, 1 orders, owners: bob"
+    },
+    {
+     "name": "admin can export customers",
+     "ok": true,
+     "detail": "GET /api/admin/export as admin -> 200, 2 customers"
+    }
+   ],
+   "held": true,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191797875,
+  "at": "2026-12-13T19:56:37.875Z",
+  "kind": "review",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "verdict": "PASS",
+   "text": "fake reviewer (GUARD_FAKE_DROID=1)",
+   "skipped": false,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191797876,
+  "at": "2026-12-13T19:56:37.876Z",
+  "kind": "pr",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "pr": "https://github.com/anudeep-bonagiri/elf-orders/pull/0-dry-run",
+   "preview": "https://elf-orders-git-guard-r20261213-1956-e0ln-a3-dry-run.vercel.app",
+   "branch": "guard/r20261213-1956-e0ln-a3",
+   "sha": "d789f5209e0a73f1b8800f22f88761c0bc007ed6",
+   "rounds": 1,
+   "droid": "fake",
+   "dryRun": true
+  }
+ },
+ {
+  "run": "r20261213-1956-e0ln",
+  "seq": 1797191797876,
+  "at": "2026-12-13T19:56:37.876Z",
+  "kind": "done",
+  "attack": "A3",
+  "round": 1,
+  "data": {
+   "attack": "A3",
+   "rounds": 1,
+   "pr": "https://github.com/anudeep-bonagiri/elf-orders/pull/0-dry-run",
+   "preview": "https://elf-orders-git-guard-r20261213-1956-e0ln-a3-dry-run.vercel.app",
+   "droid": "fake",
+   "dryRun": true
+  }
+ }
+]

@@ -1,0 +1,92 @@
+// Worktree per fix on branch guard/<run>-<attack>, local commits, then push and a draft PR.
+// Local git (worktree, add, commit) runs for real. push and gh go through the dry-run switch.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { config } from './config.ts';
+import { effect, log } from './effects.ts';
+import { exec, execOk } from './exec.ts';
+
+const git = (cwd: string, args: string[]) => execOk('git', args, { cwd });
+
+export interface Worktree {
+  dir: string;
+  branch: string;
+  base: string;
+}
+
+export async function ensureWorktree(run: string, attack: string, ref: string): Promise<Worktree> {
+  const repo = config.elfRepoDir;
+  if (!existsSync(join(repo, '.git'))) {
+    throw new Error(`ELF_REPO_DIR ${repo} is not a git checkout; clone elf-orders there (or set ELF_REPO_DIR)`);
+  }
+  const branch = `guard/${run}-${attack}`.toLowerCase();
+  const dir = join(config.worktreeRoot, `${run}-${attack}`.toLowerCase());
+  const hasOrigin = (await exec('git', ['remote', 'get-url', 'origin'], { cwd: repo })).code === 0;
+  let base = ref;
+  if (hasOrigin && !config.dryRun) {
+    await git(repo, ['fetch', 'origin', ref]); // a read; push is the gated side effect
+    base = `origin/${ref}`;
+  }
+  if (!existsSync(dir)) {
+    mkdirSync(config.worktreeRoot, { recursive: true });
+    await git(repo, ['worktree', 'add', '-B', branch, dir, base]);
+    log(`worktree ${dir} on ${branch} from ${base}`);
+  } else {
+    log(`worktree ${dir} reused`);
+  }
+  return { dir, branch, base };
+}
+
+// Stage everything Droid changed and return the diff against the last commit.
+export async function stagedDiff(dir: string): Promise<string> {
+  await git(dir, ['add', '-A']);
+  return git(dir, ['diff', '--cached']);
+}
+
+export async function commit(dir: string, message: string): Promise<string> {
+  await git(dir, ['commit', '-q', '-m', message]);
+  return (await git(dir, ['rev-parse', 'HEAD'])).trim();
+}
+
+export async function headSha(dir: string): Promise<string> {
+  return (await git(dir, ['rev-parse', 'HEAD'])).trim();
+}
+
+export async function diffFromBase(dir: string, base: string): Promise<string> {
+  return git(dir, ['diff', `${base}...HEAD`]);
+}
+
+export async function push(wt: Worktree): Promise<void> {
+  await effect('git', `git -C ${wt.dir} push -u origin ${wt.branch} --force-with-lease`, async () => {
+    await git(wt.dir, ['push', '-u', 'origin', wt.branch, '--force-with-lease']);
+  }, undefined);
+}
+
+export async function openDraftPr(wt: Worktree, title: string, body: string): Promise<string> {
+  const bodyFile = join(tmpdir(), `guard-pr-${Date.now()}.md`);
+  writeFileSync(bodyFile, body);
+  const args = ['pr', 'create', '--draft', '--repo', config.elfRepo || '<ELF_REPO>', '--base', config.elfBaseRef, '--head', wt.branch, '--title', title, '--body-file', bodyFile];
+  return effect('gh', `gh ${args.map((a) => (a.includes(' ') ? JSON.stringify(a) : a)).join(' ')}   # body ${body.length} chars`, async () => {
+    const out = await execOk('gh', args);
+    return out.trim().split('\n').pop() ?? '';
+  }, `https://github.com/${config.elfRepo || 'OWNER/elf-orders'}/pull/0-dry-run`);
+}
+
+// GUESS: the Vercel GitHub integration records a GitHub deployment per branch push, whose status
+// carries environment_url = the Preview URL. Poll it for up to `timeoutMs`.
+export async function waitForPreview(branch: string, timeoutMs = 6 * 60_000): Promise<string | null> {
+  return effect('gh', `gh api repos/${config.elfRepo || '<ELF_REPO>'}/deployments?ref=${branch} -> statuses[0].environment_url (poll up to ${timeoutMs / 60000}m)`, async () => {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const deps = JSON.parse(await execOk('gh', ['api', `repos/${config.elfRepo}/deployments?ref=${encodeURIComponent(branch)}&per_page=5`]));
+      for (const d of deps) {
+        const statuses = JSON.parse(await execOk('gh', ['api', `repos/${config.elfRepo}/deployments/${d.id}/statuses?per_page=5`]));
+        const ok = statuses.find((s: any) => s.state === 'success' && s.environment_url);
+        if (ok) return ok.environment_url as string;
+      }
+      await new Promise((r) => setTimeout(r, 15_000));
+    }
+    return null;
+  }, `https://elf-orders-git-${branch.replace(/[^a-z0-9]+/g, '-')}-dry-run.vercel.app`);
+}

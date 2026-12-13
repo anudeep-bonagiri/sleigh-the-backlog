@@ -1,0 +1,9 @@
+node_modules/
+.env.local
+.env*.local
+.next/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+.worktrees/
+worker/.runs/

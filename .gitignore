@@ -1,0 +1,10 @@
+# elf-orders is its own repo (the demo target app)
+elf-orders/
+# event starter ZIPs, not ours
+kit/
+node_modules/
+.next/
+.vercel/
+.DS_Store
+.env*
+!.env.example

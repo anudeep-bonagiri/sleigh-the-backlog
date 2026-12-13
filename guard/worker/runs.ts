@@ -1,0 +1,42 @@
+// Run records: one JSON file per step at runs/<run>/<seq>.json in Vercel Blob. The seq is a zero-padded
+// epoch-ms plus a counter, so list() sorts by time and a new record never overwrites (no CDN staleness).
+// Every record is also written to guard/worker/.runs/ so the web app can show it in local dev.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { config, GUARD_DIR } from './config.ts';
+import { effect, log } from './effects.ts';
+import type { RunEvent, RunEventKind } from './types.ts';
+
+export const LOCAL_RUNS_DIR = join(GUARD_DIR, 'worker', '.runs');
+let counter = 0;
+
+export function newRunId(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getUTCFullYear()}${p(now.getUTCMonth() + 1)}${p(now.getUTCDate())}-${p(now.getUTCHours())}${p(now.getUTCMinutes())}`;
+  return `r${stamp}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export async function record(
+  run: string,
+  kind: RunEventKind,
+  data: Record<string, unknown>,
+  extra: { attack?: string; round?: number } = {},
+): Promise<void> {
+  const now = Date.now();
+  const seq = `${String(now).padStart(13, '0')}-${String(++counter).padStart(4, '0')}`;
+  const ev: RunEvent = { run, seq: now, at: new Date(now).toISOString(), kind, ...extra, data: { ...data, droid: config.fakeDroid ? 'fake' : 'sdk', dryRun: config.dryRun } };
+  const pathname = `runs/${run}/${seq}.json`;
+  const body = JSON.stringify(ev, null, 2);
+
+  mkdirSync(join(LOCAL_RUNS_DIR, run), { recursive: true });
+  writeFileSync(join(LOCAL_RUNS_DIR, run, `${seq}.json`), body);
+
+  await effect('blob', `put ${pathname} (${kind}${extra.attack ? ` ${extra.attack}` : ''}${extra.round ? ` r${extra.round}` : ''}, ${body.length} bytes, public, no random suffix)`, async () => {
+    if (!config.blobToken) {
+      log('blob: BLOB_READ_WRITE_TOKEN missing, record kept locally only');
+      return;
+    }
+    const { put } = await import('@vercel/blob');
+    await put(pathname, body, { access: 'public', addRandomSuffix: false, contentType: 'application/json', token: config.blobToken });
+  }, undefined).catch((e: Error) => log(`blob put failed (run continues): ${e.message}`));
+}

@@ -1,0 +1,330 @@
+// The factory loop: claim scan tasks (scanner) and fix tasks (fixer) from the Board and work them.
+//   scan  : boot the deployed ref -> attacks + smoke -> evidence reply -> one fix task per attack that got in
+//   fix   : worktree -> Droid round -> commit -> re-attack + smoke on the fix (plain code) -> reviewer
+//           -> pass: push, draft PR, Preview, reply, complete | miss: next round (max 3) | unsure: block, ask owner
+import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { makeBoard, type Board } from './board.ts';
+import { config, describeConfig } from './config.ts';
+import { createFixer, DroidUnavailable, review, type Fixer } from './droid.ts';
+import { log } from './effects.ts';
+import { commit, diffFromBase, ensureWorktree, openDraftPr, push, stagedDiff, waitForPreview, type Worktree } from './git.ts';
+import { newRunId, record } from './runs.ts';
+import { bootForCheck, bootForScan } from './sandbox.ts';
+import type { AttackResult, AttackSuite, BoardTask, FixResult, ReviewResult, SmokeResult } from './types.ts';
+
+async function loadSuite(): Promise<AttackSuite> {
+  if (!existsSync(config.attacksModule)) {
+    throw new Error(`attack suite not found at ${config.attacksModule} (guard/attacks/index.ts, or set GUARD_ATTACKS_MODULE)`);
+  }
+  const mod = await import(pathToFileURL(config.attacksModule).href);
+  if (typeof mod.runAttacks !== 'function' || typeof mod.runSmoke !== 'function') {
+    throw new Error(`${config.attacksModule} must export runAttacks(baseUrl) and runSmoke(baseUrl)`);
+  }
+  return mod as AttackSuite;
+}
+
+// ---------- text helpers ----------
+const cell = (s: unknown) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 140);
+
+function attackTable(rows: AttackResult[]): string {
+  return [
+    '| Attack | Got in | Status | Request | Snippet |',
+    '|---|---|---|---|---|',
+    ...rows.map((a) => `| ${a.id} ${cell(a.title)} | ${!a.applicable ? 'n/a' : a.succeeded ? 'YES' : 'no'} | ${a.evidence.status} | ${cell(a.evidence.request)} | ${cell(a.evidence.snippet)} |`),
+  ].join('\n');
+}
+function smokeTable(rows: SmokeResult[]): string {
+  return ['| Flow | OK | Detail |', '|---|---|---|', ...rows.map((s) => `| ${cell(s.name)} | ${s.ok ? 'yes' : 'NO'} | ${cell(s.detail)} |`)].join('\n');
+}
+
+const EVIDENCE_MARK = 'evidence-json: ';
+const SMOKE_MARK = 'smoke-json: ';
+function parseLine<T>(task: BoardTask, mark: string): T | null {
+  const line = task.text.split('\n').find((l) => l.startsWith(mark));
+  if (!line) return null;
+  try { return JSON.parse(line.slice(mark.length)) as T; } catch { return null; }
+}
+
+// ---------- scanner ----------
+async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
+  const run = task.labels.run || newRunId();
+  const ref = task.labels.ref || config.elfBaseRef;
+  log(`scan ${task.id}: run ${run}, ref ${ref}`);
+  await record(run, 'scan', { status: 'started', task: task.id, ref, source: task.labels.source ?? 'board', deployedAt: task.labels.deployed ?? null });
+
+  const target = await bootForScan(ref);
+  let attacks: AttackResult[];
+  let smoke: SmokeResult[];
+  try {
+    attacks = await suite.runAttacks(target.url);
+    smoke = await suite.runSmoke(target.url);
+  } finally {
+    await target.stop();
+  }
+  const open = attacks.filter((a) => a.applicable && a.succeeded);
+  const applicable = attacks.filter((a) => a.applicable).length;
+  log(`scan ${run}: ${open.length} of ${applicable} attacks got in; smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}`);
+  await record(run, 'scan', { status: 'done', ref, target: target.where, attacks, smoke });
+
+  await board.reply(
+    task.id,
+    `Scan of ${ref} (${target.where}): ${open.length} of ${applicable} attacks got in.\n\n${attackTable(attacks)}\n\nNormal flows:\n\n${smokeTable(smoke)}`,
+    'scanner',
+  );
+
+  const fixIds: string[] = [];
+  for (const a of open) {
+    const title = `Fix ${a.id}: ${a.title}`;
+    const body = [`run=${run} attack=${a.id} ref=${ref}`, `${EVIDENCE_MARK}${JSON.stringify(a)}`, `${SMOKE_MARK}${JSON.stringify(smoke.map((s) => s.name))}`].join('\n');
+    const id = await board.createTask(title, body, { step: 'fix', attack: a.id, run, ref }, 'scanner', `${run}-${a.id}`);
+    fixIds.push(id);
+    await record(run, 'fix_queued', { task: id, title, evidence: a.evidence }, { attack: a.id });
+  }
+  await board.complete(
+    task.id,
+    open.length
+      ? `${open.length} of ${applicable} attacks got in (${open.map((a) => a.id).join(', ')}). Fix tasks ${fixIds.join(', ')}. Smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}.`
+      : `0 of ${applicable} attacks got in. Smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}.`,
+    'scanner',
+  );
+}
+
+// ---------- fixer, reviewer, checker, shipper ----------
+function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: { attack: AttackResult; smoke: SmokeResult[]; fix: FixResult; gaps: string[] }) {
+  const lines = [
+    round === 1
+      ? `Security finding ${a.id}: ${a.title}. This attack got in against a running copy of the app.`
+      : `Round ${round}. Your previous change did not survive the checker. New evidence from a fresh build of your change is below.`,
+    '',
+    'Attack evidence (automated, plain code):',
+    `- request: ${(last?.attack ?? a).evidence.request}`,
+    `- status: ${(last?.attack ?? a).evidence.status}`,
+    `- response snippet: ${(last?.attack ?? a).evidence.snippet}`,
+    `- attack still gets in: ${(last?.attack ?? a).succeeded ? 'yes' : 'no'}`,
+  ];
+  if (last) {
+    const broken = last.smoke.filter((s) => !s.ok);
+    if (broken.length) lines.push('', 'Normal flows your change broke:', ...broken.map((s) => `- ${s.name}: ${s.detail}`));
+    if (last.gaps.length) lines.push('', 'Reviewer gaps:', ...last.gaps.map((g) => `- ${g}`));
+    lines.push('', `Your last diagnosis: ${last.fix.diagnosis}`, `Your last lesson: ${last.fix.lesson}`);
+  }
+  lines.push(
+    '',
+    'Normal flows that must keep working:',
+    ...smokeNames.map((n) => `- ${n}`),
+    '',
+    'Make the smallest root-cause change. Do not touch tests or the attack suite. Return the JSON result.',
+  );
+  return lines.join('\n');
+}
+
+function reviewInput(a: AttackResult, wt: Worktree, sha: string, diff: string, fix: FixResult, after: AttackResult, smoke: SmokeResult[], where: string) {
+  return [
+    `Original issue: ${a.id} ${a.title}`,
+    '',
+    'Numbered checks:',
+    `1. The attack no longer gets in: ${a.evidence.request} must not return the protected data.`,
+    ...smoke.map((s, i) => `${i + 2}. Preserved behavior: ${s.name} still works.`),
+    '',
+    `Evidence before the fix (automated): status ${a.evidence.status}, snippet: ${a.evidence.snippet}`,
+    '',
+    `Proposed commit ${sha} on ${wt.branch}. Implementer says: ${fix.change}`,
+    'Diff:',
+    '```diff',
+    diff.slice(0, 12_000),
+    '```',
+    '',
+    `Observations on a fresh build of commit ${sha} (${where}, automated, plain code, not a human report):`,
+    `- re-attack: status ${after.evidence.status}, got in: ${after.succeeded ? 'yes' : 'no'}, snippet: ${after.evidence.snippet}`,
+    ...smoke.map((s) => `- smoke "${s.name}": ${s.ok ? 'ok' : 'FAILED'} (${s.detail})`),
+  ].join('\n');
+}
+
+function prBody(a: AttackResult, fix: FixResult, rounds: { round: number; after: AttackResult; smoke: SmokeResult[]; verdict: string }[], preview: string | null) {
+  const last = rounds[rounds.length - 1];
+  return [
+    `## ${a.id}: ${a.title}`,
+    '',
+    `**Diagnosis.** ${fix.diagnosis}`,
+    '',
+    `**Change.** ${fix.change}`,
+    '',
+    '### Before and after (same attack, plain code)',
+    '',
+    '| | Request | Status | Got in |',
+    '|---|---|---|---|',
+    `| Before | ${cell(a.evidence.request)} | ${a.evidence.status} | yes |`,
+    `| After | ${cell(last.after.evidence.request)} | ${last.after.evidence.status} | ${last.after.succeeded ? 'yes' : 'no'} |`,
+    '',
+    '### Normal flows on the fixed build',
+    '',
+    smokeTable(last.smoke),
+    '',
+    '### Rounds',
+    '',
+    ...rounds.map((r) => `- Round ${r.round}: re-attack ${r.after.succeeded ? 'still got in' : 'blocked'}, flows ${r.smoke.filter((s) => s.ok).length}/${r.smoke.length}, reviewer ${r.verdict}`),
+    '',
+    `Preview: ${preview ?? 'not found yet (check the Vercel bot comment)'}`,
+    '',
+    'Written by a Factory Droid (edit-only tools), checked by a read-only reviewer Droid and by re-running the attack. Merging is your call.',
+  ].join('\n');
+}
+
+async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
+  const run = task.labels.run || newRunId();
+  const attackId = task.labels.attack || 'A?';
+  const ref = task.labels.ref || config.elfBaseRef;
+  const original = parseLine<AttackResult>(task, EVIDENCE_MARK);
+  if (!original) {
+    await board.block(task.id, `No evidence-json line in this task, so the fixer has nothing to work from. Re-run the scan for ${ref}?`, 'fixer');
+    return;
+  }
+  log(`fix ${task.id}: ${attackId} run ${run}`);
+
+  let wt: Worktree;
+  let fixer: Fixer;
+  try {
+    wt = await ensureWorktree(run, attackId, ref);
+    fixer = createFixer(wt.dir, attackId);
+  } catch (e) {
+    const msg = (e as Error).message;
+    log(`fix ${attackId}: cannot start: ${msg}`);
+    await record(run, 'blocked', { reason: msg }, { attack: attackId });
+    await board.reply(task.id, `Fixer could not start: ${msg}`, 'fixer');
+    await board.block(task.id, e instanceof DroidUnavailable ? 'Droid is not available (see the reply). Fix the setup and unblock to retry.' : 'Fixer setup failed (see the reply). Unblock to retry.', 'fixer');
+    return;
+  }
+
+  const smokeNames = parseLine<string[]>(task, SMOKE_MARK) ?? [];
+  const rounds: { round: number; after: AttackResult; smoke: SmokeResult[]; verdict: string }[] = [];
+  let last: { attack: AttackResult; smoke: SmokeResult[]; fix: FixResult; gaps: string[] } | undefined;
+  const renew = setInterval(() => void board.renew(task.id, 'fixer'), 4 * 60_000);
+
+  try {
+    for (let round = 1; round <= config.maxRounds; round++) {
+      // 1. Droid writes a change
+      let fix: FixResult;
+      try {
+        fix = await fixer.round(round, fixPrompt(original, smokeNames, round, last));
+      } catch (e) {
+        const msg = (e as Error).message;
+        log(`fix ${attackId} round ${round}: droid failed: ${msg}`);
+        await record(run, 'blocked', { reason: msg, round }, { attack: attackId, round });
+        await board.reply(task.id, `Round ${round}: Droid could not finish: ${msg}`, 'fixer');
+        await board.block(task.id, `Droid failed in round ${round} (see the reply). Unblock to retry, or tell me what to change.`, 'fixer');
+        return;
+      }
+      const staged = await stagedDiff(wt.dir);
+      if (!staged.trim()) {
+        log(`fix ${attackId} round ${round}: no change`);
+        await record(run, 'fix_round', { ...fix, changed: false }, { attack: attackId, round });
+        last = { attack: last?.attack ?? original, smoke: last?.smoke ?? [], fix, gaps: ['Your last turn changed no files.'] };
+        continue;
+      }
+      const sha = await commit(wt.dir, `guard: fix ${attackId} (round ${round})\n\n${fix.summary}\n\n${fix.diagnosis}`);
+      await record(run, 'fix_round', { ...fix, changed: true, sha, branch: wt.branch }, { attack: attackId, round });
+      await board.reply(task.id, `Round ${round}: ${fix.summary}\n\nDiagnosis: ${fix.diagnosis}\nChange: ${fix.change}\nFiles: ${fix.files.join(', ')}\nConfidence: ${fix.confidence}\nCommit ${sha.slice(0, 7)} on ${wt.branch}`, 'fixer');
+
+      // 2. Checker: plain code re-attacks a fresh build of the commit
+      if (!config.localTarget) await push(wt); // the Sandbox boots the pushed branch
+      const target = await bootForCheck(wt.branch, wt.dir);
+      let after: AttackResult | undefined;
+      let smoke: SmokeResult[] = [];
+      try {
+        after = (await suite.runAttacks(target.url)).find((x) => x.id === attackId);
+        smoke = await suite.runSmoke(target.url);
+      } finally {
+        await target.stop();
+      }
+      if (!after) throw new Error(`attack ${attackId} missing from the suite results`);
+      const held = !after.succeeded && smoke.every((s) => s.ok);
+      log(`fix ${attackId} round ${round}: re-attack ${after.succeeded ? 'STILL GOT IN' : 'blocked'}, smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}`);
+      await record(run, 'reattack', { sha, target: target.where, attack: after, smoke, held }, { attack: attackId, round });
+
+      // 3. Reviewer (read-only Droid) on the diff and the checker's observations. Skipped when the
+      //    re-attack already failed: the plain-code result decides, the reviewer never replaces it.
+      let rev: ReviewResult = { verdict: 'FAIL', gaps: [], text: 'skipped: the re-attack still got in or a flow broke' };
+      if (held) {
+        try {
+          rev = await review(wt.dir, reviewInput(original, wt, sha, await diffFromBase(wt.dir, wt.base), fix, after, smoke, target.where));
+        } catch (e) {
+          rev = { verdict: 'BLOCKED', gaps: [], text: `reviewer could not run: ${(e as Error).message}` };
+        }
+        await board.reply(task.id, `Review of ${sha.slice(0, 7)} (evidence-check):\n\n${rev.text}`, 'reviewer');
+      }
+      await record(run, 'review', { verdict: rev.verdict, text: rev.text, skipped: !held }, { attack: attackId, round });
+      rounds.push({ round, after, smoke, verdict: held ? rev.verdict : 'skipped' });
+
+      if (!held) {
+        await board.reply(task.id, `Round ${round} re-attack on ${sha.slice(0, 7)}: ${after.succeeded ? 'the attack still gets in' : 'the attack is blocked'}; flows ${smoke.filter((s) => s.ok).length}/${smoke.length}.\n\n${attackTable([after])}\n\n${smokeTable(smoke)}`, 'fixer');
+        last = { attack: after, smoke, fix, gaps: [] };
+        continue;
+      }
+      if (rev.verdict === 'BLOCKED' || fix.confidence === 'low') {
+        const q = `${attackId}: the re-attack is blocked on ${wt.branch}, but the reviewer ${rev.verdict === 'BLOCKED' ? 'is missing evidence' : 'passed it with low fixer confidence'}. Open the draft PR anyway? Reply in this thread.`;
+        await record(run, 'blocked', { reason: q, verdict: rev.verdict }, { attack: attackId, round });
+        await board.block(task.id, q, 'fixer');
+        return;
+      }
+      if (rev.verdict === 'FAIL') {
+        last = { attack: after, smoke, fix, gaps: rev.gaps };
+        continue;
+      }
+
+      // 4. Shipper: push, draft PR, Preview, reply, complete. Never merge.
+      await push(wt);
+      const preview = await waitForPreview(wt.branch);
+      const pr = await openDraftPr(wt, `[guard] ${attackId}: ${fix.summary}`.slice(0, 120), prBody(original, fix, rounds, preview));
+      await record(run, 'pr', { pr, preview, branch: wt.branch, sha, rounds: round }, { attack: attackId, round });
+      await board.reply(task.id, `${attackId} fixed in round ${round}.\n\n| | Status | Got in |\n|---|---|---|\n| Before | ${original.evidence.status} | yes |\n| After | ${after.evidence.status} | no |\n\nFlows ${smoke.filter((s) => s.ok).length}/${smoke.length}. Draft PR ${pr}\nPreview ${preview ?? 'pending'}\nMerging is your call.`, 'fixer');
+      await board.complete(task.id, `${attackId}: got in before, blocked after (round ${round}). PR ${pr}. Preview ${preview ?? 'pending'}`, 'fixer');
+      await record(run, 'done', { attack: attackId, rounds: round, pr, preview }, { attack: attackId, round });
+      return;
+    }
+    const q = `${attackId}: still open after ${config.maxRounds} rounds on ${wt.branch}. What should the fix keep or avoid? Reply in this thread.`;
+    await record(run, 'blocked', { reason: q }, { attack: attackId });
+    await board.block(task.id, q, 'fixer');
+  } finally {
+    clearInterval(renew);
+    await fixer.close();
+  }
+}
+
+// ---------- loop ----------
+async function main() {
+  log(`guard worker: ${describeConfig()}`);
+  if (config.dryRun && !config.localTarget) {
+    console.error('GUARD_DRY_RUN=1 needs GUARD_LOCAL_TARGET (e.g. http://localhost:3000): a dry run has no Sandbox to attack.');
+    process.exit(2);
+  }
+  const suite = await loadSuite();
+  const board = makeBoard({
+    labels: { step: 'scan', run: newRunId(), ref: config.elfBaseRef, source: 'dry-run', deployed: String(Date.now()) },
+    text: `Scan elf-orders@${config.elfBaseRef} (dry-run seed)`,
+  });
+  const wait = config.dryRun ? '0s' : config.claimWait;
+  for (;;) {
+    let worked = false;
+    for (const [step, role] of [['fix', 'fixer'], ['scan', 'scanner']] as const) {
+      const task = await board.claimNext(step, role, wait).catch((e: Error) => { log(`claim ${step}: ${e.message}`); return null; });
+      if (!task) continue;
+      worked = true;
+      try {
+        if (step === 'scan') await handleScan(board, suite, task);
+        else await handleFix(board, suite, task);
+      } catch (e) {
+        const msg = (e as Error).message;
+        log(`${step} ${task.id} failed: ${msg}`);
+        await board.fail(task.id, `worker error: ${msg}`, role).catch((err: Error) => log(`fail ${task.id}: ${err.message}`));
+      }
+    }
+    if (!worked && (config.dryRun || config.once)) break;
+  }
+  log('queue empty, exiting');
+}
+
+main().catch((e) => {
+  console.error(`guard worker crashed: ${(e as Error).stack ?? e}`);
+  process.exit(1);
+});
