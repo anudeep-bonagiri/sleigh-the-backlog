@@ -629,7 +629,9 @@ async function handlePublish(board: Board, task: BoardTask) {
       failed: e.data.failed ? String(e.data.failed) : undefined,
     }));
     await push(wt);
-    pr = await openDraftPr(wt, redact(`[guard] ${attackId}: ${held.fix.summary}`).slice(0, 120), prBody(original, held.fix, rounds));
+    // The PR title starts with "[guard] <id>:" (the dedupe reads it); Droid's summary sometimes starts with the id too.
+    const summary = held.fix.summary.replace(new RegExp(`^\\s*${attackId}\\s*[:.-]\\s*`, 'i'), '');
+    pr = await openDraftPr(wt, redact(`[guard] ${attackId}: ${summary}`).slice(0, 120), prBody(original, held.fix, rounds));
     allowLiteral(pr);
   }
   const prData = { pr, preview: null as string | null, branch: wt.branch, sha: held.sha, rounds: held.round };
