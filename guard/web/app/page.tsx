@@ -74,7 +74,7 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
           <span className="run-num-none muted">no scan result</span>
         )}
         <span className="run-time">
-          {t.startMs === null ? 'no time' : t.sample ? <LocalTime ms={t.startMs} /> : `${duration(now - t.startMs)} ago`}
+          {t.startMs === null ? 'no time' : t.sample ? <LocalTime ms={t.startMs} mode="day" /> : `${duration(now - t.startMs)} ago`}
         </span>
       </Link>
     </li>
