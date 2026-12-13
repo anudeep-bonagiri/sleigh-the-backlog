@@ -85,7 +85,7 @@ export function TryIt() {
         {state.kind === 'sending' ? 'Queueing a scan' : 'Run a scan on the demo shop'}
       </button>
       <div className={`try-msg${shown ? ' on' : ''}`} role="status" aria-live="polite">
-        {shown && state.kind !== 'wait' ? (
+        {shown ? (
           <button type="button" className="try-close" onClick={() => setState({ kind: 'idle' })} aria-label="Dismiss">
             Close
           </button>
