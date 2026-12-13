@@ -128,7 +128,7 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
     <aside className="rail" aria-label={`Facts about ${f.id}`}>
       <dl>
         {rows.filter(([, v]) => v).map(([k, v]) => (
-          <div key={k}>
+          <div key={k} className={k === 'Board task' ? 'rail-wide' : undefined}>
             <dt>{k}{k === 'Board task' ? <span className="muted"> (Vercel Board)</span> : null}</dt>
             <dd>{v}</dd>
           </div>
@@ -170,6 +170,12 @@ export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
   );
 }
 
+// Before and after in one cell: "Got in", then where the finding is now ("now fixed").
+function nowOf(f: Finding, t: Trace) {
+  const s = findingTone(f, t);
+  return { tone: s.tone, word: f.state === 'fixed' ? 'now fixed' : s.word.toLowerCase() };
+}
+
 // Every check the scan ran, like a scanner's rule list for this run.
 export function ChecksTable({ t }: { t: Trace }) {
   if (!t.attacks.length) return null;
@@ -188,8 +194,10 @@ export function ChecksTable({ t }: { t: Trace }) {
                   {f ? <a href={`#task-${f.id}`}>{plainTitle(a.id, a.title ?? 'Attack')}</a> : plainTitle(a.id, a.title ?? 'Attack')}
                   <span className="chips"><CheckChips id={a.id} /></span>
                 </td>
-                <td className="ck-verdict">{a.applicable ? <Verdict gotIn={a.gotIn} /> : <span className="muted small">Not applicable</span>}</td>
-                <td className="ck-state">{f ? <StatusDot s={findingTone(f, t)} plain /> : null}</td>
+                <td className="ck-result">
+                  {a.applicable ? <Verdict gotIn={a.gotIn} /> : <span className="muted small">Not applicable</span>}
+                  {f ? <span className="ck-now"><StatusDot s={nowOf(f, t)} plain /></span> : null}
+                </td>
               </tr>
             );
           })}
