@@ -113,7 +113,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
       <section className="try-sec" aria-label="Try it">
         <TryIt initial={typeof scan === 'string' ? scan : undefined} />
         <p className="muted small try-hint">
-          Runs the whole loop on our demo shop, <a href={TARGET.url}>{TARGET.name}</a>, which has fake data and holes left in on purpose. One scan per 5 minutes.
+          Runs the whole loop on our demo shop, <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>, which has fake data and holes left in on purpose. One scan per 5 minutes.
         </p>
       </section>
 

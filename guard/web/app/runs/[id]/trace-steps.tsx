@@ -60,7 +60,7 @@ function CommitRef({ e, t, sha, branch }: { e: Ev; t: Trace; sha?: string; branc
     <>
       {sha ? <Sha sha={sha} href={real ? commitUrl(sha) : undefined} /> : null}
       {sha && branch ? ' on ' : null}
-      {branch ? real ? <a href={branchUrl(branch)}>{branch}</a> : branch : null}
+      {branch ? real ? <a target="_blank" rel="noopener noreferrer" href={branchUrl(branch)}>{branch}</a> : branch : null}
     </>
   );
 }
@@ -204,7 +204,7 @@ function FixStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
         <Diff text={fix.diff} title={`Diff of round ${round}`} />
       ) : href ? (
         <p className="small">
-          The diff is on GitHub: <a href={href}>commit {fix.sha!.slice(0, 7)}</a>
+          The diff is on GitHub: <a target="_blank" rel="noopener noreferrer" href={href}>commit {fix.sha!.slice(0, 7)}</a>
         </p>
       ) : (
         <p className="muted small">The diff was not recorded for this round.</p>
@@ -295,7 +295,7 @@ function ShipStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
           ['Draft pull request', ship?.pr ? <MaybeLink key="pr" href={ship.pr} real={real} /> : 'not recorded'],
           ['Preview', ship?.preview ? <MaybeLink key="pv" href={ship.preview} real={real} /> : real ? 'Not found yet. Check the Vercel comment on the pull request.' : null],
           ['Branch and commit', ship?.branch || sha ? <CommitRef key="br" e={e} t={t} sha={sha} branch={ship?.branch} /> : null],
-          ['Changed files', ship?.filesUrl ? <a key="fl" href={ship.filesUrl}>the diff on GitHub</a> : null],
+          ['Changed files', ship?.filesUrl ? <a key="fl" target="_blank" rel="noopener noreferrer" href={ship.filesUrl}>the diff on GitHub</a> : null],
         ]}
       />
       {!real ? <p className="muted small">These are stand-in values, so they are printed and not linked.</p> : null}
@@ -352,7 +352,7 @@ function NextStep({ f, t }: { f: Finding; t: Trace }): ReactNode {
     return (
       <Step who="owner" trace={t} title="Review the draft pull request and merge it on GitHub" ghost note="next step">
         <p>
-          {f.ship.pr ? <><a href={f.ship.pr}>Open the draft pull request</a>. </> : null}
+          {f.ship.pr ? <><a target="_blank" rel="noopener noreferrer" href={f.ship.pr}>Open the draft pull request</a>. </> : null}
           The factory stops at a draft. It cannot merge, and a Board message does not count as approval.
         </p>
       </Step>

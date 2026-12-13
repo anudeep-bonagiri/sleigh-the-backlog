@@ -347,3 +347,7 @@ code, kbd, samp, pre { font-family: var(--mono); }
   .proof-out { grid-column: 1 / -1; }
 }
 /* ======================== end of design pass ======================== */
+
+/* Cut: no coloured left bars on rows that got in. The "Got in" badge says it. */
+.attacks li, .attacks li.in { border-left: 0; padding-left: 0; }
+.probes tr.in td.req { border-left: 0; padding-left: 0; }

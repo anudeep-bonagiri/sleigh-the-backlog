@@ -67,7 +67,7 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
         {p.fixed ? '' : ` Status: ${p.status}.`}{' '}
         {p.pr ? (
           <>
-            <a href={p.pr}>Draft pull request</a>.{' '}
+            <a target="_blank" rel="noopener noreferrer" href={p.pr}>Draft pull request</a>.{' '}
           </>
         ) : null}
         <Link href={`${run}#task-${p.attack}`}>Every step, with its Board task</Link>

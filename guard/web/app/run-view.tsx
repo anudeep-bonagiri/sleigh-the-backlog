@@ -200,13 +200,13 @@ export function Diff({ text, title = 'Diff' }: { text: string; title?: string })
 export function MaybeLink({ href, real, children }: { href?: string; real: boolean; children?: ReactNode }) {
   if (!href) return null;
   if (!real) return <span className="standin">{children ?? href}</span>;
-  return <a href={href}>{children ?? href}</a>;
+  return <a target="_blank" rel="noopener noreferrer" href={href}>{children ?? href}</a>;
 }
 
 // A commit sha, linked when the commit was pushed.
 export function Sha({ sha, href }: { sha: string; href?: string }) {
   const short = sha.slice(0, 7);
-  return href ? <a href={href} className="mono-id">{short}</a> : <span className="mono-id">{short}</span>;
+  return href ? <a target="_blank" rel="noopener noreferrer" href={href} className="mono-id">{short}</a> : <span className="mono-id">{short}</span>;
 }
 
 // ---------- timeline ----------
@@ -245,7 +245,7 @@ export function TaskRef({ id, standIn = false, sample = false }: { id: string; s
   return (
     <div className="task-id">
       <span>
-        Board task {href ? <a className="id" href={href}>{id}</a> : <span className="id">{id}</span>} <CopyButton text={id} label="Copy id" />
+        Board task {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{id}</a> : <span className="id">{id}</span>} <CopyButton text={id} label="Copy id" />
       </span>
       <code className="cmd">vercel board read {id}</code>
     </div>
