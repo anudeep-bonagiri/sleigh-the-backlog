@@ -33,13 +33,15 @@ export async function POST(req: Request) {
   }
   const meta = p.deployment?.meta ?? {};
   // The factory's own fix branches deploy too. Scanning them would queue fixes for the holes each
-  // branch did not touch, which opens more branches, which deploy again: a loop. Skip them.
+  // branch did not touch, which opens more branches, which deploy again: a loop. Skip them. A deploy
+  // with no branch name can not be told apart from one of ours, so it is skipped as well.
   const branch = String(meta.githubCommitRef || '');
+  if (!branch) return Response.json({ ignored: 'deploy has no branch name' });
   if (branch.startsWith('guard/')) return Response.json({ ignored: `factory branch ${branch}` });
-  const ref = String(meta.githubCommitSha || meta.githubCommitRef || 'main');
+  const ref = String(meta.githubCommitSha || branch);
   const url = p.deployment?.url ? `https://${String(p.deployment.url).replace(/^https?:\/\//, '')}` : undefined;
   const deployedAt = Number(event.createdAt) || Date.now();
 
-  const out = await createScanTask({ source: 'deploy', ref, branch: branch || undefined, deploymentUrl: url, deployedAt });
+  const out = await createScanTask({ source: 'deploy', ref, branch, deploymentUrl: url, deployedAt });
   return Response.json({ queued: true, ...out });
 }
