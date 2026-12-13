@@ -370,8 +370,13 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
   .meta { gap: 6px 14px; }
   .meta > * + *::before { content: none; }
   .meta .chip { margin-left: 0; }
-  .stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
-  .stage:nth-child(3)::after { display: none; }
+  /* the stepper as a vertical list, a line between stages */
+  .stepper { grid-template-columns: minmax(0, 1fr); padding-top: 12px; }
+  .stage { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 0 0 12px; }
+  .stage:last-child { padding-bottom: 0; }
+  .stage:not(:last-child)::after { top: 22px; bottom: 2px; left: 10px; right: auto; width: 1px; height: auto; }
+  .stage-name { margin-top: 0; }
+  .stage-when { text-align: right; }
   .finding-main { padding: 14px 14px 16px; }
   .finding-title { font-size: 16.5px; }
   .fix-head { padding: 10px 12px; }
