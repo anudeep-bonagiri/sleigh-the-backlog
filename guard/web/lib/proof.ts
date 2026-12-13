@@ -64,8 +64,22 @@ function bestIn(t: Trace): Finding | undefined {
 // The newest live run with a qualifying finding (the list comes newest first, hidden runs already out).
 // No live run qualifies: the sample recorded from a dry run, labeled as one. A sample written by hand
 // is never used, since no Droid or script ever ran it.
+// A refusal reads at a glance (200, then 404). A check that is blocked with the same status, such as a
+// checkout that still answers 201 but charges the right price, needs the body read, so the newest run
+// with a refusal comes first and the newest run with any qualifying finding second.
+const refused = (f: Finding) => {
+  const p = pair(f);
+  return Boolean(p && p.before.status !== p.after.status && Number(p.after.status) >= 400);
+};
+
 export function pickProof(live: Trace[], samples: Trace[]): Proof | null {
-  for (const t of [...live.filter(liveRun), ...samples.filter((s) => s.dryRun)]) {
+  const runs = [...live.filter(liveRun), ...samples.filter((s) => s.dryRun)];
+  for (const t of runs) {
+    const ok = t.findings.filter((f) => qualifies(f) && refused(f));
+    const f = ok.find(realPr) ?? ok.find((x) => x.state === 'fixed') ?? ok[0];
+    if (f) return build(t, f);
+  }
+  for (const t of runs) {
     const f = bestIn(t);
     if (f) return build(t, f);
   }
