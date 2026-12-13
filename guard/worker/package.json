@@ -8,6 +8,7 @@
     "dry": "GUARD_DRY_RUN=1 tsx main.ts",
     "typecheck": "tsc --noEmit",
     "sandbox:check": "tsx sandbox.ts",
+    "droid:smoke": "tsx droid-smoke.ts",
     "scan:live": "GUARD_LIVE=board,blob,sandbox tsx main.ts"
   },
   "devDependencies": {
