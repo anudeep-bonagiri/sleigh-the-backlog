@@ -5,11 +5,12 @@ import { NAME } from '@/lib/brand';
 import { AutoRefresh } from '../../auto-refresh';
 import { LocalTime } from '../../local-time';
 import { loadRun, runIdTime } from '../../run-data';
-import { MaybeLink, SourceNotes, Verdict } from '../../run-view';
+import { SourceNotes } from '../../run-view';
 import { TARGET } from '../../site';
-import { CheckChips, StatusDot } from '../../status';
-import { duration, findingStatus, findingTone, headline, obsLine, plural, runStatus, shortRef, startedBy, stepName, type Finding, type Trace } from '../../trace';
-import { IntakeStep, OtherStep, ScanDoneStep, ScanStartStep, TaskTrace } from './trace-steps';
+import { StatusDot } from '../../status';
+import { duration, headline, runStatus, shortRef, startedBy, type Trace } from '../../trace';
+import { Activity, activityCount } from './activity';
+import { ChecksTable, FindingCard, FlowsTab, flowNames } from './findings';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,189 +19,104 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: `Run ${id} | ${NAME}` };
 }
 
-function clockNote(t: Trace): string {
-  if (t.t0 === null) return 'These records carry no times.';
-  if (t.source === 'deploy') return 'Times count from the deploy.';
-  if (t.intake || t.t0 !== t.startMs) return 'Times count from the scan request.';
-  return 'Times count from the first record of the run.';
-}
-
-// ---------- top of the page ----------
-// Both tiles and the title read the same finding states, so their numbers always agree.
-function Score({ t }: { t: Trace }) {
-  const scanned = Boolean(t.scanDone) || t.findings.length > 0;
-  const total = t.applicable;
-  const rest = [
-    t.asked ? `${t.asked} ${t.asked === 1 ? 'needs' : 'need'} you` : null,
-    t.inProgress ? `${t.inProgress} in progress` : null,
-    t.stalledTasks ? `${t.stalledTasks} stalled` : null,
-  ].filter(Boolean);
+function Crumbs({ id }: { id: string }) {
   return (
-    <section className="score" aria-label="Before and after the fix">
-      <div className={`tile${t.gotIn ? ' hot' : ''}`}>
-        <p className="label">Before the fix</p>
-        {scanned ? (
-          <>
-            <p className="tile-num">{t.gotIn} of {total}</p>
-            <p className="tile-text">{total === 1 ? 'attack' : 'attacks'} got in</p>
-          </>
-        ) : (
-          <>
-            <p className="tile-num quiet">No result yet</p>
-            <p className="tile-text">{t.stalled ? 'The scan stalled.' : 'The scan has not finished.'}</p>
-          </>
-        )}
-      </div>
-      <div className="tile">
-        <p className="label">After the fix</p>
-        {!scanned ? (
-          <>
-            <p className="tile-num quiet">No result yet</p>
-            <p className="tile-text">Fixes start after the scan.</p>
-          </>
-        ) : !t.gotIn ? (
-          <>
-            <p className="tile-num">Nothing to fix</p>
-            <p className="tile-text">No attack got in, so no fix task was created.</p>
-          </>
-        ) : (
-          <>
-            <p className="tile-num">{t.fixed} of {t.gotIn}</p>
-            <p className="tile-text">fixed</p>
-            {rest.length ? <p className="tile-rest">{rest.join(', ')}</p> : null}
-          </>
-        )}
-      </div>
-    </section>
+    <nav className="crumbs" aria-label="Breadcrumb">
+      <Link href="/">{TARGET.name}</Link>
+      <span aria-hidden="true">/</span>
+      <Link href="/#runs">Runs</Link>
+      <span aria-hidden="true">/</span>
+      <span className="mono-id" aria-current="page">{id}</span>
+    </nav>
   );
 }
 
-function Outcome({ f, t }: { f: Finding; t: Trace }) {
-  // A stalled run stops as a whole, so a stalled task reads the run's last record. A queued task waits behind others.
-  const since = f.state === 'stalled' ? t.lastMs : f.lastMs ?? t.lastMs;
-  if (f.state === 'fixed') {
-    return (
-      <p>
-        <strong>{findingStatus(f)}.</strong>{' '}
-        {f.ship?.real ? (
-          <>
-            <MaybeLink href={f.ship.pr} real>Draft pull request</MaybeLink>
-            {f.ship.pr && f.ship.preview ? ', ' : null}
-            <MaybeLink href={f.ship.preview} real>Preview</MaybeLink>
-          </>
-        ) : f.ship ? (
-          <span className="muted">No real pull request in this {t.sample ? 'sample' : 'dry run'}.</span>
-        ) : (
-          <span className="muted">
-            The fix held and the review passed.{' '}
-            {t.stalled ? 'The records stop before a pull request was opened.' : 'The draft pull request is being opened.'}
-          </span>
-        )}
-      </p>
-    );
-  }
-  if (f.state === 'asked') {
-    const lead = f.last?.held
-      ? 'The fix held. The fixer asked the owner before opening a pull request.'
-      : f.rounds
-        ? `Not fixed after ${plural(f.rounds, 'round')}. The fixer asked the owner.`
-        : 'The fixer could not start. It asked the owner.';
-    return (
-      <>
-        <p><StatusDot s={findingTone(f, t)} /> <strong>{lead}</strong></p>
-        <p className="quote">{f.question}</p>
-      </>
-    );
-  }
-  if (f.state === 'stalled') {
-    return (
-      <p className="muted">
-        <strong>Stalled</strong>{f.rounds ? ` in round ${f.rounds}` : ' before the fixer claimed it'}. No new record since <LocalTime ms={since} mode="time" />.
-      </p>
-    );
-  }
-  return <p>{findingStatus(f)}.</p>;
+// ---------- the stage stepper, derived from the records ----------
+const STAGES = ['Boot copy', 'Attack', 'Fix', 'Re-attack', 'Review', 'Pull request'] as const;
+type StageState = 'done' | 'current' | 'stalled' | 'todo';
+
+function stagesOf(t: Trace): { name: string; state: StageState; ms: number | null }[] {
+  const first = (kind: string) => t.events.find((e) => e.kind === kind && !(kind === 'review' && e.data.actor === 'owner')) ?? null;
+  const recs = [t.scanStart ?? t.scanDone ?? null, t.scanDone ?? null, first('fix_round'), first('reattack'), first('review'), first('pr')];
+  // Booting is recorded inside the scan result: it is done once the scan result exists.
+  const reached = [Boolean(t.scanDone), Boolean(t.scanDone), ...recs.slice(2).map(Boolean)];
+  const next = reached.indexOf(false);
+  return STAGES.map((name, i) => {
+    let state: StageState = reached[i] ? 'done' : 'todo';
+    if (i === next && !t.finished) state = t.stalled ? 'stalled' : t.live ? 'current' : 'todo';
+    return { name, state, ms: recs[i]?.ms ?? null };
+  });
 }
 
-function Results({ t }: { t: Trace }) {
-  if (!t.findings.length) return null;
+function Stepper({ t }: { t: Trace }) {
+  const stages = stagesOf(t);
   return (
-    <ol className="results" aria-label="Each attack, before and after">
-      {t.findings.map((f) => (
-        <li key={f.id} className="result">
-          <div className="result-name">
-            <p>
-              <span className="aid">{f.id}</span> {f.title}
-            </p>
-            <p className="chips"><CheckChips id={f.id} /></p>
-            <p className="small">
-              <a href={`#task-${f.id}`}>{f.task ? `Trace Board task ${f.task}` : 'Trace this task'}</a>
-            </p>
-          </div>
-          <div className="ba">
-            <span className="label ba-l1">Before</span>
-            <span className="ba-p1"><Verdict gotIn={f.before?.gotIn ?? true} big /></span>
-            <span className="mono code ba-c1">{obsLine(f.id, f.before)}</span>
-            <span className="arrow" aria-hidden="true">&rarr;</span>
-            <span className="label ba-l2">After</span>
-            <span className="ba-p2">
-              {f.last ? <Verdict gotIn={f.last.obs?.gotIn} again big /> : <span className="pill wait big">Not yet</span>}
-            </span>
-            <span className="mono code ba-c2">{f.last ? obsLine(f.id, f.last.obs) : ''}</span>
-          </div>
-          <div className="result-out">
-            <Outcome f={f} t={t} />
-            {f.state !== 'fixed' && f.last && f.last.brokeFlow && f.last.obs?.gotIn === false ? (
-              <p className="hot small">The last fix blocked the attack but broke a normal flow, so it was not accepted.</p>
-            ) : null}
-          </div>
+    <ol className="stepper" aria-label="Stages of this run">
+      {stages.map((s, i) => (
+        <li key={s.name} className={`stage st-${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
+          <span className="stage-mark" aria-hidden="true">{s.state === 'done' ? <svg viewBox="0 0 12 12" width="10" height="10"><path d="M2.5 6.2l2.3 2.3 4.7-4.9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : i + 1}</span>
+          <span className="stage-name">{s.name}</span>
+          <span className="stage-when">
+            {s.state === 'current' ? 'now' : s.state === 'stalled' ? 'stalled' : s.state === 'done' && s.ms !== null ? <LocalTime ms={s.ms} mode="clock" /> : t.phase === 'clean' && i > 1 ? 'not needed' : ' '}
+          </span>
         </li>
       ))}
     </ol>
   );
 }
 
-function KeyFacts({ t }: { t: Trace }) {
-  const notApplicable = t.attacks.filter((a) => !a.applicable).length;
-  const prs = t.findings.filter((f) => f.ship?.real).length;
-  const rows = ([
-    [`${t.source === 'deploy' ? 'Deploy' : 'Start'} to first draft pull request`, t.minutesToFirstPr !== null ? `${t.minutesToFirstPr} min` : null],
-    ['Normal flows on the fixed copies', t.flowsAfter ? `${t.flowsAfter.ok} of ${t.flowsAfter.total} still pass` : null],
-    ['Draft pull requests', t.fixed ? (prs === t.fixed ? String(prs) : prs ? `${prs} of ${t.fixed} opened` : t.findings.some((f) => f.ship) ? 'stand-ins only' : 'none opened yet') : null],
-    ['Attacks run', t.attacks.length ? `${t.attacks.length}${notApplicable ? `, ${notApplicable} not applicable` : ''}` : null],
-  ] as [string, string | null][]).filter(([, v]) => v !== null);
-  if (!rows.length) return null;
+// ---------- tabs, server-rendered as links ----------
+type Tab = 'findings' | 'activity' | 'flows';
+function Tabs({ t, tab, upto }: { t: Trace; tab: Tab; upto?: number }) {
+  const href = (k: Tab) => {
+    const q = new URLSearchParams();
+    if (k !== 'findings') q.set('tab', k);
+    if (upto !== undefined) q.set('upto', String(upto));
+    const s = q.toString();
+    return `/runs/${t.id}${s ? `?${s}` : ''}`;
+  };
+  const tabs: [Tab, string, number][] = [
+    ['findings', 'Findings', t.findings.length],
+    ['activity', 'Activity', activityCount(t)],
+    ['flows', 'Normal flows', flowNames(t).length],
+  ];
   return (
-    <dl className="stats">
-      {rows.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
+    <nav className="tabs" aria-label="Run sections">
+      {tabs.map(([k, label, n]) => (
+        <Link key={k} href={href(k)} scroll={false} className={`tab${k === tab ? ' on' : ''}`} aria-current={k === tab ? 'page' : undefined}>
+          {label} <span className="count">{n}</span>
+        </Link>
       ))}
-    </dl>
+    </nav>
   );
 }
 
 // ---------- a run with no records yet ----------
 function Pending({ id }: { id: string }) {
   return (
-    <main className="wrap">
-      <p className="crumb"><Link href="/">All runs</Link></p>
-      <p className="label">Run <span className="id">{id}</span></p>
+    <main className="wrap page">
+      <Crumbs id={id} />
       <h1>No records for this run yet.</h1>
-      <p className="lede">
-        If you just queued it, the first record shows up when the scanner claims the task from the Board. This page refreshes on its own.
+      <p className="meta">
+        <StatusDot s={{ tone: 'grey', word: 'Queued', detail: 'waiting for the scanner to claim the task' }} />
       </p>
+      <p className="lede">If you just queued it, the first record shows up when the scanner claims the task from the Board. This page refreshes on its own.</p>
       <AutoRefresh />
     </main>
   );
 }
 
-export default async function RunPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ upto?: string | string[] }> }) {
+export default async function RunPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ upto?: string | string[]; tab?: string | string[] }>;
+}) {
   const { id } = await params;
-  const { upto } = await searchParams;
+  const { upto, tab: rawTab } = await searchParams;
   const n = typeof upto === 'string' && /^\d{1,4}$/.test(upto) ? Number(upto) : undefined;
+  const tab: Tab = rawTab === 'activity' || rawTab === 'flows' ? rawTab : 'findings';
   const t = await loadRun(id, { upto: n });
   if (!t) {
     const idTime = runIdTime(id);
@@ -208,54 +124,48 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     notFound();
   }
   const took = t.t0 !== null && t.lastMs !== null && t.lastMs > t.t0 && !t.live ? duration(t.lastMs - t.t0) : null;
+  const ref = t.ref ? shortRef(t.ref) : undefined;
+  const isSha = Boolean(t.ref && /^[0-9a-f]{7,40}$/i.test(t.ref));
   return (
-    <main className="wrap">
-      <p className="crumb"><Link href="/">All runs</Link></p>
-      <p className="label">
-        Run <span className="id">{t.id}</span> {t.sample ? <span className="tag">Sample</span> : t.dryRun ? <span className="tag">Dry run</span> : null}{' '}
-        <StatusDot s={runStatus(t)} />
-      </p>
-      <h1>{headline(t)}</h1>
-      <p className="meta">
-        {TARGET.name}
-        {t.ref ? ` at ${shortRef(t.ref)}` : ''}, {startedBy(t.source)}
-        {t.startMs !== null ? <>. Started <LocalTime ms={t.startMs} /></> : null}
-        {took ? `. Records span ${took}` : ''}.
-      </p>
-      {t.stalled && t.lastMs !== null ? (
-        <p className="stall muted">
-          Stalled. No new record for {duration(Date.now() - t.lastMs)}. The last step was {t.lastEv ? stepName(t.lastEv) : 'a record'} at <LocalTime ms={t.lastMs} />.
+    <main className="wrap page">
+      <Crumbs id={t.id} />
+      <header className="run-head">
+        <h1>{headline(t)}</h1>
+        <p className="meta">
+          <StatusDot s={runStatus(t)} />
+          {t.sample ? <span className="chip">Sample</span> : t.dryRun ? <span className="chip">Dry run</span> : null}
+          {ref ? <span>{isSha ? <>commit <code>{ref}</code></> : <>branch <code>{ref}</code></>}</span> : null}
+          <span>{startedBy(t.source)}</span>
+          {t.startMs !== null ? <span><LocalTime ms={t.startMs} /></span> : null}
+          {took ? <span>took {took}</span> : null}
         </p>
-      ) : null}
-      {t.active ? <p className="live">Live. This page refreshes every 5 seconds.</p> : null}
-      <SourceNotes trace={t} />
+        {t.active ? <p className="meta small">Live. This page refreshes every 5 seconds.</p> : null}
+        <SourceNotes trace={t} />
+      </header>
 
-      <Score t={t} />
-      <Results t={t} />
-      <KeyFacts t={t} />
+      <Stepper t={t} />
+      <Tabs t={t} tab={tab} upto={n} />
 
-      <section className="trace-sec">
-        <h2>Trace</h2>
-        <p className="muted">
-          Read it top to bottom. Each step shows who acted, when, the Board task it worked on, and the evidence it left. {clockNote(t)}
-          {!t.dryRun ? " Task ids are ids on the owner's private Vercel Board channel, where the same evidence is posted as replies. The owner can read a task with the command shown under it." : ''}
-        </p>
-        <p className="muted small">
-          scanner, fixer and reviewer are Board profiles. The checker is plain code that re-runs the attack under the fixer&apos;s claim. The publisher opens the draft pull request and cannot merge. The owner is the person who merges.
-        </p>
-        <ol className="trace run-steps">
-          <IntakeStep t={t} />
-          <ScanStartStep t={t} />
-          <ScanDoneStep t={t} />
-          {t.other.map((e) => (
-            <OtherStep key={e.key} e={e} t={t} />
-          ))}
-        </ol>
-        {t.findings.map((f) => (
-          <TaskTrace key={f.id} f={f} t={t} />
-        ))}
-        {t.phase === 'clean' ? <p className="muted">No attack got in, so no fix task was created.</p> : null}
-      </section>
+      {tab === 'findings' ? (
+        <section aria-label="Findings">
+          {t.findings.length ? (
+            t.findings.map((f) => <FindingCard key={f.id} f={f} t={t} />)
+          ) : (
+            <p className="empty">
+              {t.phase === 'clean' ? 'No attack got in, so there is nothing to fix.' : t.stalled ? 'The run stalled before the scan finished.' : 'The scan has not finished yet.'}
+            </p>
+          )}
+          <ChecksTable t={t} />
+        </section>
+      ) : tab === 'activity' ? (
+        <section aria-label="Activity">
+          <Activity t={t} />
+        </section>
+      ) : (
+        <section aria-label="Normal flows">
+          <FlowsTab t={t} />
+        </section>
+      )}
       {t.active ? <AutoRefresh /> : null}
     </main>
   );

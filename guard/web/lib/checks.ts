@@ -41,5 +41,5 @@ export const CHECKS: Record<string, CheckMeta> = {
   },
 };
 
-export const checkOf = (id?: string): CheckMeta | undefined => (id ? CHECKS[id] : undefined);
-export const plainTitle = (id: string | undefined, fallback: string): string => checkOf(id)?.title ?? fallback;
+export const checkMeta = (id?: string): CheckMeta | undefined => (id ? CHECKS[id] : undefined);
+export const plainTitle = (id: string | undefined, fallback: string): string => checkMeta(id)?.title ?? fallback;

@@ -1,7 +1,7 @@
 // The status system: a small dot and a word, one meaning per colour (see Tone in trace.ts), and the
 // outlined chips for a check's severity and CWE. Filled badges are only for the two attack verdicts.
 import type { ReactNode } from 'react';
-import { checkOf } from '@/lib/checks';
+import { checkMeta } from '@/lib/checks';
 import { LocalTime } from './local-time';
 import type { Status } from './trace';
 
@@ -26,7 +26,7 @@ export function Chip({ children, mono = false, title }: { children: ReactNode; m
 
 // Severity and CWE of one check, from lib/checks.ts.
 export function CheckChips({ id }: { id?: string }) {
-  const c = checkOf(id);
+  const c = checkMeta(id);
   if (!c) return null;
   return (
     <>
