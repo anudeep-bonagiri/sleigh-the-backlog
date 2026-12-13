@@ -8,6 +8,7 @@ export interface CheckMeta {
   severity: Severity;
   cwe: string;
   cweName: string;
+  risk?: string; // the data an attacker gets when the check gets in, drawn on the security map
 }
 
 export const CHECKS: Record<string, CheckMeta> = {
@@ -17,6 +18,7 @@ export const CHECKS: Record<string, CheckMeta> = {
     severity: 'High',
     cwe: 'CWE-639',
     cweName: 'Authorization bypass through user-controlled key',
+    risk: "Customer name, email, address (other users' orders)",
   },
   A2: {
     id: 'A2',
@@ -24,6 +26,7 @@ export const CHECKS: Record<string, CheckMeta> = {
     severity: 'High',
     cwe: 'CWE-862',
     cweName: 'Missing authorization',
+    risk: "Every customer's name, email, address",
   },
   A3: {
     id: 'A3',
@@ -31,6 +34,7 @@ export const CHECKS: Record<string, CheckMeta> = {
     severity: 'Critical',
     cwe: 'CWE-215',
     cweName: 'Insertion of sensitive information into debugging code',
+    risk: 'Payments key',
   },
   A4: {
     id: 'A4',
@@ -38,6 +42,7 @@ export const CHECKS: Record<string, CheckMeta> = {
     severity: 'Medium',
     cwe: 'CWE-602',
     cweName: 'Client-side enforcement of server-side security',
+    risk: 'Order totals (price)',
   },
 };
 

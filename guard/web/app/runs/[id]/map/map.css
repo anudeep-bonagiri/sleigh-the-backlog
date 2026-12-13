@@ -1,0 +1,123 @@
+/* The security map page. Only this page imports it; every class starts with smap-. Status colours keep
+   their one meaning: red open hole, green fixed, amber needs you, grey not reached. No shadows, gradients,
+   glows or animation. */
+
+.smap-page { overflow-x: clip; }
+.smap-head h1 { margin-top: 10px; }
+.smap-head .lede { margin-top: 8px; font-size: 16px; }
+.smap-head .meta a { color: var(--ink); }
+
+.smap { margin-top: 28px; }
+
+/* ---------- desktop: the graph, wider than the text column ---------- */
+.smap-graph {
+  --gw: min(1344px, calc(100vw - 48px));
+  position: relative;
+  width: var(--gw);
+  margin-left: calc((100% - var(--gw)) / 2);
+}
+.smap-heads { position: relative; height: 30px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.smap-heads span { position: absolute; top: 0; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.smap-canvas { position: relative; }
+.smap-edges { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.smap-nodes { position: absolute; left: 0; right: 0; }
+
+.smap-node {
+  position: absolute;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.smap-node.is-wait { border-style: dashed; color: var(--muted); }
+.smap-node .chips { gap: 4px; }
+.smap-node .chip { height: 20px; padding: 0 6px; font-size: 12px; }
+.smap-node .chip-mono { font-size: 11.5px; }
+
+/* lines between the boxes */
+.smap-edge { fill: none; stroke-width: 1.5px; stroke-linecap: round; }
+.e-red { stroke: var(--red); }
+.e-green { stroke: var(--green); }
+.e-amber { stroke: var(--amber); }
+.e-blue { stroke: var(--blue); }
+.e-ink { stroke: var(--ink); }
+.e-grey { stroke: var(--grey); }
+.smap-edge.e-off { stroke: var(--line-strong); stroke-dasharray: 4 4; }
+
+/* ---------- what a box holds ---------- */
+.smap-route { font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.smap-risk { font-size: 13.5px; }
+.smap-check { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+.smap-strong { font-weight: 600; }
+.smap-sub { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.smap-lead { color: var(--ink); }
+.smap-mono { font-family: var(--mono); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.smap-mono .standin { color: var(--muted); }
+.smap-wait { color: var(--muted); font-size: 13px; }
+.smap-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.smap .badge { align-self: flex-start; }
+.smap .status { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; line-height: 1.4; }
+.smap .status .dot { align-self: flex-start; margin-top: 0.42em; }
+.smap .status-word { white-space: normal; }
+
+.smap-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 18px 0 0; }
+.smap-legend span { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---------- phone and narrow windows: one list per check ---------- */
+.smap-list { display: none; list-style: none; margin: 0; padding: 0; }
+.smap-item { --tone: var(--grey); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px 4px; }
+.smap-item + .smap-item { margin-top: 12px; }
+.smap-item.t-red { --tone: var(--red); }
+.smap-item.t-green { --tone: var(--green); }
+.smap-item.t-amber { --tone: var(--amber); }
+.smap-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0 0 10px; }
+.smap-steps { list-style: none; margin: 0; padding: 0; }
+.smap-step { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 0 0 14px 22px; }
+.smap-step::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--tone);
+  border-radius: 50%;
+  background: var(--bg);
+  box-sizing: border-box;
+}
+.smap-step::after { content: ""; position: absolute; left: 4.5px; top: 15px; bottom: 1px; width: 2px; background: var(--tone); }
+.smap-step.is-last::after { display: none; }
+.smap-step.is-off::before { border-color: var(--line-strong); border-style: dashed; }
+.smap-step:has(+ .smap-step.is-off)::after { background: none; border-left: 2px dashed var(--line-strong); width: 0; }
+.smap-step-k { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+.smap-step-v { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
+.smap-step-v .chips { gap: 6px; }
+
+/* ---------- the Board handoffs ---------- */
+.smap-tasks { margin-top: 36px; }
+.smap-task-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: var(--r-md); font-size: 14px; }
+.smap-task-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); background: var(--soft); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.smap-task-table th:first-child { border-top-left-radius: var(--r-md); }
+.smap-task-table th:last-child { border-top-right-radius: var(--r-md); }
+.smap-task-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.smap-task-table tr:last-child td { border-bottom: 0; }
+.smap-task code, .smap-task .id { font-size: 12.5px; }
+.smap-foot { margin-top: 10px; }
+
+@media (max-width: 1023px) {
+  .smap-graph { display: none; }
+  .smap-list { display: block; }
+  .smap-legend { display: none; }
+}
+@media (max-width: 560px) {
+  .smap-task-table th, .smap-task-table td { padding: 8px 8px; }
+  .smap-task-table .smap-now { display: none; }
+}
