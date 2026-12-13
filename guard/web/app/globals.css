@@ -111,8 +111,8 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .crumbs a:hover { color: var(--ink); text-decoration: underline; }
 .crumbs [aria-current] { color: var(--ink); }
 .run-head { margin-bottom: 22px; }
-.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 10px 0 0; font-size: 14px; color: var(--muted); }
-.meta > * + *::before { content: "\00b7"; margin: 0 10px; color: var(--line-strong); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.meta > * + *::before { content: none; }
 .meta .chip::before { content: none; }
 .meta .chip { margin-left: 10px; }
 .meta code { color: var(--ink); }

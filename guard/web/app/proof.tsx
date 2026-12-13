@@ -55,7 +55,7 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
       <div className="proof-top">
         <p className="proof-src">
           <Link href={run}>{p.sample ? 'Sample from a dry run' : <>From a live run, <LocalTime ms={p.startMs} /></>}</Link>
-          <span className="muted"> &middot; {p.headline}</span>
+          <span className="muted">. {p.headline}</span>
         </p>
         <h2 id="proof-h" className="finding-title">{p.title}</h2>
         <div className="chips">

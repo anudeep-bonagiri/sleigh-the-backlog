@@ -87,7 +87,7 @@ function FixCard({ f, t }: { f: Finding; t: Trace }) {
       ) : fix.files.length ? (
         <p className="fix-files small">
           Changed <code>{fix.files.join(', ')}</code>
-          {ship?.filesUrl && real ? <> &middot; <a target="_blank" rel="noopener noreferrer" href={ship.filesUrl}>diff on GitHub</a></> : commit ? <> &middot; <a target="_blank" rel="noopener noreferrer" href={commit}>diff on GitHub</a></> : null}
+          {ship?.filesUrl && real ? <> (<a target="_blank" rel="noopener noreferrer" href={ship.filesUrl}>diff on GitHub</a>)</> : commit ? <> (<a target="_blank" rel="noopener noreferrer" href={commit}>diff on GitHub</a>)</> : null}
         </p>
       ) : null}
       <p className="fix-foot small">
