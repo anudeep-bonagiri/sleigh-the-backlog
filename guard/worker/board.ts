@@ -243,13 +243,27 @@ class CliBoard implements Board {
     const r = await this.run(argv.renew(id, as));
     if (!r.ok) log(`board renew ${id} failed: ${r.reason ?? r.raw.slice(0, 200)}`);
   }
-  async complete(id: string, result: string, as: Role) { await this.must(argv.complete(id, result, as)); }
-  async block(id: string, q: string, as: Role) { await this.must(argv.block(id, q, as)); }
-  async fail(id: string, reason: string, as: Role) { await this.must(argv.fail(id, reason, as)); }
-  async unblock(id: string, as: Role) { await this.must(argv.unblock(id, as), undefined, 60_000); }
-  // Seen live: cancel can land on the board and then print nothing until it is killed. Short timeouts
-  // here, and the callers check the task state again on the next pass instead of trusting the exit.
-  async cancel(id: string, reason: string, as: Role) { await this.must(argv.cancel(id, reason, as), undefined, 60_000); }
+  // Seen live: complete, cancel and claim can land on the board and the CLI then print nothing until it
+  // is killed. So a state change that times out is checked by reading the task: if it is in the state
+  // the call was for, the call worked.
+  private async settle(args: string[], id: string, want: string[]) {
+    const r = await this.run(args, undefined, 45_000);
+    if (r.ok) return;
+    if (!r.raw) {
+      const st = await this.run(argv.read(id), undefined, 45_000);
+      const state = String(st.json?.message?.task?.state ?? '');
+      if (want.includes(state)) {
+        log(`board ${args[2]} ${id}: no answer from the CLI, but the task is ${state}`);
+        return;
+      }
+    }
+    throw new Error(`vercel ${args.slice(0, 3).join(' ')} failed: ${r.reason ?? (r.raw.slice(0, 400) || 'no output (killed after the exec timeout)')}`);
+  }
+  async complete(id: string, result: string, as: Role) { await this.settle(argv.complete(id, result, as), id, ['completed']); }
+  async block(id: string, q: string, as: Role) { await this.settle(argv.block(id, q, as), id, ['blocked']); }
+  async fail(id: string, reason: string, as: Role) { await this.settle(argv.fail(id, reason, as), id, ['failed']); }
+  async unblock(id: string, as: Role) { await this.settle(argv.unblock(id, as), id, ['ready', 'waiting']); }
+  async cancel(id: string, reason: string, as: Role) { await this.settle(argv.cancel(id, reason, as), id, ['canceled']); }
   async label(id: string, labels: Record<string, string>, as: Role) { await this.must(argv.label(id, labels, as), undefined, 60_000); }
   async react(id: string, emoji: string, as: Role) { await this.must(argv.react(id, emoji, as), undefined, 60_000); }
   async list(state: string, label?: string) {

@@ -146,12 +146,17 @@ function shapes(text: string): string {
   });
 }
 
+// A home directory names the person who runs the worker: /Users/<name>/... or /home/<name>/... becomes
+// ~/... Not inside a URL path (the character before the slash must not be a letter, digit or dot).
+const HOME_PATH = /(?<![A-Za-z0-9_.\-])\/(?:Users|home)\/[^\s/"'`<>|:;,()\[\]{}]+/g;
+
 /** Mask secrets in a text. Never throws: if a rule fails, the text is dropped. */
 export function redact(text: string): string {
   try {
     let out = String(text ?? "");
     if (!out) return out;
     for (const secret of ownSecrets()) out = out.split(secret).join(MARK);
+    out = out.replace(HOME_PATH, "~");
     out = out.replace(PRIVATE_KEY, (_m, begin: string) => begin + MARK);
     out = out.replace(URL_PASSWORD, (_m, head: string, password: string) => `${head}${mask(password)}@`);
     out = out.replace(AUTH_SCHEME, (m, scheme: string, gap: string, value: string) => (looksSecret(value) ? scheme + gap + mask(value) : m));

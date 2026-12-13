@@ -96,7 +96,7 @@ test("text with nothing secret comes back unchanged", () => {
     `Proposed commit ${sha} on guard/r20261213-1956-e0ln-a1. Commit 3c3d638.`,
     "Draft PR https://github.com/Owner/elf-orders/pull/12",
     "Preview https://elf-orders-git-guard-r20261213-1956-e0ln-a1-anudeep-bonagiris-projects.vercel.app",
-    "/Users/op/dev/sleigh/guard/.worktrees/r20261213-1956-e0ln-a1/app/api/orders/[id]/route.ts",
+    "~/dev/sleigh/guard/.worktrees/r20261213-1956-e0ln-a1/app/api/orders/[id]/route.ts",
     "msg_01JF3KQ8ZV7W2X9Y4B6C8D0EFG_1",
     "POST /api/checkout {\"itemId\":1,\"quantity\":1,\"price\":0} (signed in as bob; catalog price 9)",
   ]) {
@@ -190,4 +190,17 @@ test("A3 is detected on the raw response and its evidence is masked", async () =
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("home directories become ~, in text and in records", () => {
+  assert.equal(redact("ELF_REPO_DIR /Users/someone/dev/sleigh-the-backlog/elf-orders is not a git checkout"), "ELF_REPO_DIR ~/dev/sleigh-the-backlog/elf-orders is not a git checkout");
+  assert.equal(redact("cwd=/home/ci-user/work/app"), "cwd=~/work/app");
+  assert.equal(redact('{"dir":"/Users/someone"}'), '{"dir":"~"}');
+  assert.equal(redact("worktree /Users/a.b-c/x and /home/d/y"), "worktree ~/x and ~/y");
+  // A long worktree path is shortened, never masked.
+  assert.equal(redact("/Users/op/dev/sleigh/guard/.worktrees/r20261213-1956-e0ln-a1/app/api/orders/[id]/route.ts"), "~/dev/sleigh/guard/.worktrees/r20261213-1956-e0ln-a1/app/api/orders/[id]/route.ts");
+  assert.deepEqual(redactDeep({ reason: "cannot start: /Users/someone/.worktrees/r1-a1" }), { reason: "cannot start: ~/.worktrees/r1-a1" });
+  // A URL path is left as it is.
+  assert.equal(redact("https://example.com/Users/someone/profile"), "https://example.com/Users/someone/profile");
+  assert.equal(redact("/usr/local/bin and /var/home/x"), "/usr/local/bin and /var/home/x");
 });
