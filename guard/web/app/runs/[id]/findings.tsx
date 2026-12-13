@@ -2,7 +2,7 @@
 // the scan ran. The Normal flows tab is here too.
 import { plainTitle } from '@/lib/checks';
 import { splitRequest } from '@/lib/proof';
-import { Diff, Inline, MaybeLink, ProbeTable, Sha, TaskId, Verdict } from '../../run-view';
+import { BoardTask, Diff, Inline, MaybeLink, ProbeTable, Sha, Verdict } from '../../run-view';
 import { CheckChips, StatusDot } from '../../status';
 import {
   actorOf,
@@ -122,18 +122,19 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
     ['Branch', branch ? (real ? <a key="b" target="_blank" rel="noopener noreferrer" href={branchUrl(branch)}>{branch}</a> : <span key="b" className="standin">{branch}</span>) : null],
     ['Commit', sha ? <Sha key="s" sha={sha} href={real ? commitUrl(sha) : undefined} /> : null],
     ['Pull request', f.ship?.pr ? <MaybeLink key="p" href={f.ship.pr} real={Boolean(f.ship.real)}>{prNum ? `#${prNum}` : 'draft'}</MaybeLink> : null],
-    ['Board task', f.task ? <TaskId key="t" id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} /> : null],
   ];
+  const task = f.task ? <BoardTask id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} /> : null;
   return (
     <aside className="rail" aria-label={`Facts about ${f.id}`}>
       <dl>
         {rows.filter(([, v]) => v).map(([k, v]) => (
-          <div key={k} className={k === 'Board task' ? 'rail-wide' : undefined}>
-            <dt>{k}{k === 'Board task' ? <span className="muted"> (Vercel Board)</span> : null}</dt>
+          <div key={k}>
+            <dt>{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
       </dl>
+      {task ? <p className="rail-task">{task}</p> : null}
     </aside>
   );
 }

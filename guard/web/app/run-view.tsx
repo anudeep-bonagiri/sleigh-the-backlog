@@ -241,21 +241,27 @@ export function Sha({ sha, href }: { sha: string; href?: string }) {
   return href ? <a target="_blank" rel="noopener noreferrer" href={href} className="mono-id">{short}</a> : <span className="mono-id">{short}</span>;
 }
 
-// A Board task id, once, with one copy button. A dry-run id was never posted, so it is printed as a stand-in.
-export function TaskId({ id, standIn = false, sample = false, command = false }: { id: string; standIn?: boolean; sample?: boolean; command?: boolean }) {
+// A Board task, once: "Board task <short id>" with one copy button for the whole id. The Board is private
+// to the team, so the helper line says how the owner opens it. The id links only when BOARD_THREAD_URL is
+// set. A dry-run id was never posted, so it is printed as a stand-in.
+export const shortTask = (id: string) => (/^msg_[0-9a-f]{8}/i.test(id) ? id.slice(4, 12) : id);
+export function BoardTask({ id, standIn = false, sample = false }: { id: string; standIn?: boolean; sample?: boolean }) {
+  const short = shortTask(id);
   if (standIn) {
     return (
-      <span className="task-id">
-        <code className="id">{id}</code> <span className="muted">(stand-in, never posted)</span>
+      <span className="board-task">
+        <span className="task-id">Board task <code className="id">{short}</code> <span className="muted">(stand-in, never posted)</span></span>
       </span>
     );
   }
   const href = sample ? undefined : boardThreadUrl(id);
   return (
-    <span className="task-id">
-      {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{id}</a> : <code className="id">{id}</code>}
-      <CopyButton text={id} label="Copy" />
-      {command ? <code className="cmd">vercel board read {id}</code> : null}
+    <span className="board-task">
+      <span className="task-id">
+        Board task {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{short}</a> : <code className="id">{short}</code>}
+        <CopyButton text={id} label="Copy" />
+      </span>
+      <span className="task-help muted">Private to the team. The owner opens it with <code>vercel board read {id}</code>.</span>
     </span>
   );
 }

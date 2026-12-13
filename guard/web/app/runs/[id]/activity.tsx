@@ -2,7 +2,7 @@
 // JSON and the Board task id of each record are folded behind one "Details" disclosure.
 import type { ReactNode } from 'react';
 import { LocalTime } from '../../local-time';
-import { Diff, Facts, Flows, Inline, MaybeLink, ObsVerdict, ProbeList, ProbeTable, ReviewLines, Sha, TaskId } from '../../run-view';
+import { Diff, Facts, Flows, Inline, MaybeLink, ObsVerdict, ProbeList, ProbeTable, ReviewLines, Sha, BoardTask } from '../../run-view';
 import { TARGET } from '../../site';
 import { StatusDot } from '../../status';
 import { dropId } from './findings';
@@ -335,8 +335,7 @@ export function Activity({ t }: { t: Trace }) {
                 <div className="act-body">
                   {l.task ? (
                     <p className="small">
-                      <span className="muted">Board task (on Vercel Board) </span>
-                      <TaskId id={l.task} standIn={standIn || t.dryRun} sample={t.sample} command />
+                      <BoardTask id={l.task} standIn={standIn || t.dryRun} sample={t.sample} />
                     </p>
                   ) : null}
                   {l.details}
