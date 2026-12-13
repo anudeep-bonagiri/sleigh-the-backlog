@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { redact } from '../attacks/redact.ts';
 import { config } from './config.ts';
 import { effect, isLive, log } from './effects.ts';
 import { exec, execOk } from './exec.ts';
@@ -52,8 +53,9 @@ export async function stagedDiff(dir: string): Promise<string> {
   return git(dir, ['diff', '--cached']);
 }
 
+// The message is Droid's text and ends up on GitHub, so it is redacted like every other exit.
 export async function commit(dir: string, message: string): Promise<string> {
-  await git(dir, ['commit', '-q', '-m', message]);
+  await git(dir, ['commit', '-q', '-m', redact(message)]);
   return (await git(dir, ['rev-parse', 'HEAD'])).trim();
 }
 
@@ -96,7 +98,9 @@ export async function openGuardPrs(): Promise<Map<string, GuardPr>> {
   }, new Map<string, GuardPr>());
 }
 
-export async function openDraftPr(wt: Worktree, title: string, body: string): Promise<string> {
+export async function openDraftPr(wt: Worktree, rawTitle: string, rawBody: string): Promise<string> {
+  const title = redact(rawTitle);
+  const body = redact(rawBody);
   const bodyFile = join(tmpdir(), `guard-pr-${Date.now()}.md`);
   writeFileSync(bodyFile, body);
   const args = ['pr', 'create', '--draft', '--repo', config.elfRepo || '<ELF_REPO>', '--base', wt.prBase || config.elfBaseRef, '--head', wt.branch, '--title', title, '--body-file', bodyFile];

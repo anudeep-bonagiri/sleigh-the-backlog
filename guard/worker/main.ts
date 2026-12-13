@@ -4,6 +4,7 @@
 //           -> pass: push, draft PR, Preview, reply, complete | miss: next round (max 3) | unsure: block, ask owner
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { allowLiteral, redact, redactDeep } from '../attacks/redact.ts';
 import { makeBoard, type Board } from './board.ts';
 import { config, describeConfig } from './config.ts';
 import { createFixer, DroidUnavailable, fixerBlocker, review, type Fixer } from './droid.ts';
@@ -50,15 +51,18 @@ function parseLine<T>(task: BoardTask, mark: string): T | null {
 async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
   const run = task.labels.run || newRunId();
   const ref = task.labels.ref || config.elfBaseRef;
+  allowLiteral(ref, task.id); // ids, not secrets: redact() leaves a commit sha or a task id as it is
   log(`scan ${task.id}: run ${run}, ref ${ref}`);
   await record(run, 'scan', { status: 'started', task: task.id, ref, source: task.labels.source ?? 'board', deployedAt: task.labels.deployed ?? null });
 
   const target = await bootForScan(ref);
+  allowLiteral(target.id);
   let attacks: AttackResult[];
   let smoke: SmokeResult[];
   try {
-    attacks = await suite.runAttacks(target.url);
-    smoke = await suite.runSmoke(target.url);
+    // The suite decides "got in" on the raw responses. From here on the worker only holds masked text.
+    attacks = redactDeep(await suite.runAttacks(target.url));
+    smoke = redactDeep(await suite.runSmoke(target.url));
   } finally {
     await target.stop();
   }
@@ -100,6 +104,7 @@ async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
     const title = `Fix ${a.id}: ${a.title}`;
     const body = [`run=${run} attack=${a.id} ref=${ref}`, `${EVIDENCE_MARK}${JSON.stringify(a)}`, `${SMOKE_MARK}${JSON.stringify(smoke.map((s) => s.name))}`].join('\n');
     const id = await board.createTask(title, body, { step: 'fix', attack: a.id, run, ref, ...(task.labels.branch ? { branch: task.labels.branch } : {}) }, 'scanner', `${run}-${a.id}`);
+    allowLiteral(id);
     fixIds.push(id);
     await record(run, 'fix_queued', { task: id, title, evidence: a.evidence }, { attack: a.id });
   }
@@ -132,6 +137,7 @@ function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: 
     `- status: ${(last?.attack ?? a).evidence.status}`,
     `- response snippet: ${(last?.attack ?? a).evidence.snippet}`,
     `- attack still gets in: ${(last?.attack ?? a).succeeded ? 'yes' : 'no'}`,
+    '(The checker masks secret values in snippets as "abcd[redacted]". The app sent the full value.)',
   ];
   if (last) {
     const broken = last.smoke.filter((s) => !s.ok);
@@ -146,7 +152,7 @@ function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: 
     '',
     'Make the smallest root-cause change. Do not touch tests or the attack suite. Return the JSON result.',
   );
-  return lines.join('\n');
+  return redact(lines.join('\n'));
 }
 
 function probeLines(e: AttackResult['evidence']): string[] {
@@ -155,27 +161,29 @@ function probeLines(e: AttackResult['evidence']): string[] {
 }
 
 function reviewInput(a: AttackResult, wt: Worktree, sha: string, diff: string, fix: FixResult, after: AttackResult, smoke: SmokeResult[], where: string) {
-  return [
+  const before = [
     `Original issue: ${a.id} ${a.title}`,
     '',
     'Numbered checks:',
     `1. The attack no longer gets in: none of these requests may return the protected data: ${(a.evidence.probes?.map((p) => p.request) ?? [a.evidence.request]).join('; ')}.`,
     ...smoke.map((s, i) => `${i + 2}. Preserved behavior: ${s.name} still works.`),
     '',
+    'The checker masks secret values in all evidence, before and after the fix, as "abcd[redacted]". A masked value is not proof of a leak: "got in" was decided on the raw response.',
+    '',
     'Evidence before the fix (automated, every request the attack sent):',
     ...probeLines(a.evidence),
     '',
     `Proposed commit ${sha} on ${wt.branch}. Implementer says: ${fix.change}`,
-    'Diff:',
-    '```diff',
-    diff.slice(0, 12_000),
-    '```',
-    '',
+  ];
+  const observed = [
     `Observations on a fresh build of commit ${sha} (${where}, automated, plain code, not a human report):`,
     `- re-attack overall: got in: ${after.succeeded ? 'yes' : 'no'}. Every request it sent:`,
     ...probeLines(after.evidence).map((l) => `  ${l}`),
     ...smoke.map((s) => `- smoke "${s.name}": ${s.ok ? 'ok' : 'FAILED'} (${s.detail})`),
-  ].join('\n');
+  ];
+  // Evidence and prose go through redact(). The diff is the repository's own code, which the reviewer
+  // can read in full anyway, and it has to judge it as written.
+  return [redact(before.join('\n')), 'Diff:', '```diff', diff.slice(0, 12_000), '```', '', redact(observed.join('\n'))].join('\n');
 }
 
 function prBody(a: AttackResult, fix: FixResult, rounds: { round: number; after: AttackResult; smoke: SmokeResult[]; verdict: string }[], preview: string | null) {
@@ -217,12 +225,14 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
     await board.block(task.id, `No evidence-json line in this task, so the fixer has nothing to work from. Re-run the scan for ${ref}?`, 'fixer');
     return;
   }
+  allowLiteral(ref, task.id, task.labels.branch);
   log(`fix ${task.id}: ${attackId} run ${run}`);
 
   let wt: Worktree;
   let fixer: Fixer;
   try {
     wt = await ensureWorktree(run, attackId, ref, task.labels.branch);
+    allowLiteral(wt.base, wt.branch);
     fixer = createFixer(wt.dir, attackId);
   } catch (e) {
     const msg = (e as Error).message;
@@ -260,6 +270,7 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
         continue;
       }
       const sha = await commit(wt.dir, `guard: fix ${attackId} (round ${round})\n\n${fix.summary}\n\n${fix.diagnosis}`);
+      allowLiteral(sha);
       await record(run, 'fix_round', { ...fix, changed: true, sha, branch: wt.branch }, { attack: attackId, round });
       await board.reply(task.id, `Round ${round}: ${fix.summary}\n\nDiagnosis: ${fix.diagnosis}\nChange: ${fix.change}\nFiles: ${fix.files.join(', ')}\nConfidence: ${fix.confidence}\nCommit ${sha.slice(0, 7)} on ${wt.branch}`, 'fixer');
 
@@ -269,8 +280,8 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
       let after: AttackResult | undefined;
       let smoke: SmokeResult[] = [];
       try {
-        after = (await suite.runAttacks(target.url)).find((x) => x.id === attackId);
-        smoke = await suite.runSmoke(target.url);
+        after = redactDeep((await suite.runAttacks(target.url)).find((x) => x.id === attackId));
+        smoke = redactDeep(await suite.runSmoke(target.url));
       } finally {
         await target.stop();
       }
@@ -312,7 +323,8 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
       // 4. Shipper: push, draft PR, Preview, reply, complete. Never merge.
       await push(wt);
       const preview = await waitForPreview(wt.branch);
-      const pr = await openDraftPr(wt, `[guard] ${attackId}: ${fix.summary}`.slice(0, 120), prBody(original, fix, rounds, preview));
+      const pr = await openDraftPr(wt, redact(`[guard] ${attackId}: ${fix.summary}`).slice(0, 120), prBody(original, fix, rounds, preview));
+      allowLiteral(pr, preview);
       await record(run, 'pr', { pr, preview, branch: wt.branch, sha, rounds: round }, { attack: attackId, round });
       await board.reply(task.id, `${attackId} fixed in round ${round}.\n\n| | Status | Got in |\n|---|---|---|\n| Before | ${original.evidence.status} | yes |\n| After | ${after.evidence.status} | no |\n\nFlows ${smoke.filter((s) => s.ok).length}/${smoke.length}. Draft PR ${pr}\nPreview ${preview ?? 'pending'}\nMerging is your call.`, 'fixer');
       await board.complete(task.id, `${attackId}: got in before, blocked after (round ${round}). PR ${pr}. Preview ${preview ?? 'pending'}`, 'fixer');

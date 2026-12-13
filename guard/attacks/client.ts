@@ -1,4 +1,5 @@
 import { assertAllowedUrl } from "./allowlist.ts";
+import { redact } from "./redact.ts";
 
 export type RunOptions = {
   /** Extra headers on every request, e.g. { "x-vercel-protection-bypass": "..." } for a protected Preview. */
@@ -74,15 +75,23 @@ export function ok2xx(status: number): boolean {
   return status >= 200 && status < 300;
 }
 
-/** Short, single-line excerpt for evidence. HTML is reduced to text around `needle` when given. */
+/**
+ * Short, single-line excerpt for evidence. HTML is reduced to text around `needle` when given.
+ * Secrets are masked first, on the whole text, so the cut can not leave half a value that the rules
+ * no longer recognize. Callers decide "got in" on the raw reply before they ask for a snippet.
+ */
 export function snippet(text: string, needle?: string, max = 300): string {
+  const html = /^\s*<!DOCTYPE html|^\s*<html/i.test(text);
   let body = text;
-  if (/^\s*<!DOCTYPE html|^\s*<html/i.test(text)) {
+  if (html) {
     body = text
       .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
+  }
+  body = redact(body);
+  if (html) {
     const at = needle ? body.indexOf(needle) : -1;
     if (at >= 0) body = body.slice(Math.max(0, at - 120));
   }

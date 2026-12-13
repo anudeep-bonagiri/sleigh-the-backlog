@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { addSecret } from '../attacks/redact.ts';
 import { config } from './config.ts';
 import { effect, isLive, log } from './effects.ts';
 import { execOk } from './exec.ts';
@@ -51,6 +52,7 @@ async function bootSandbox(ref: string): Promise<Target> {
     async () => {
       const { Sandbox } = await import('@vercel/sandbox');
       const token = (await execOk('gh', ['auth', 'token'], { timeoutMs: 30_000 })).trim();
+      addSecret(token); // never in a record, a post or a prompt, even if an error text carries it
       const timings: Record<string, number> = {};
       const t0 = Date.now();
       let mark = t0;

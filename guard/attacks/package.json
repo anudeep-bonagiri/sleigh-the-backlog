@@ -9,7 +9,7 @@
   },
   "scripts": {
     "attack": "tsx cli.ts",
-    "test": "tsx --test allowlist.test.ts",
+    "test": "tsx --test allowlist.test.ts redact.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
