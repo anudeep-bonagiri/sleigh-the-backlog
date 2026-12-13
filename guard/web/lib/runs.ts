@@ -50,6 +50,20 @@ export interface RunView {
 const token = () => process.env.BLOB_READ_WRITE_TOKEN;
 const localDir = () => process.env.GUARD_LOCAL_RUNS_DIR || join(/*turbopackIgnore: true*/ process.cwd(), '..', 'worker', '.runs');
 
+// One record read: 6 s at most, tried twice, so a slow Blob read can never hang a page.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function readJson(url: string): Promise<any> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      return r.ok ? await r.json() : null;
+    } catch {
+      // timed out or failed: try once more, then give up on this record
+    }
+  }
+  return null;
+}
+
 async function blobEvents(prefix: string): Promise<RunEvent[]> {
   const { list } = await import('@vercel/blob');
   const out: RunEvent[] = [];
@@ -61,7 +75,7 @@ async function blobEvents(prefix: string): Promise<RunEvent[]> {
     cursor = page.hasMore ? page.cursor : undefined;
   } while (cursor);
   const docs = await Promise.all(
-    blobs.filter((b) => b.pathname.endsWith('.json')).map((b) => fetch(b.url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
+    blobs.filter((b) => b.pathname.endsWith('.json')).map((b) => readJson(b.url)),
   );
   for (const d of docs) if (d && d.run && d.kind) out.push(d as RunEvent);
   return out;
