@@ -13,9 +13,15 @@ export interface Worktree {
   dir: string;
   branch: string;
   base: string;
+  /** Branch the draft PR targets: the branch that was deployed, else ELF_BASE_REF. */
+  prBase: string;
 }
 
-export async function ensureWorktree(run: string, attack: string, ref: string): Promise<Worktree> {
+const isSha = (s: string) => /^[0-9a-f]{40}$/i.test(s);
+
+// ref is what was scanned: a commit sha (deploys) or a branch name (Scan now). deployedBranch is the
+// branch the deploy came from, so the fix PR targets that branch and carries only the fix.
+export async function ensureWorktree(run: string, attack: string, ref: string, deployedBranch?: string): Promise<Worktree> {
   const repo = config.elfRepoDir;
   if (!existsSync(join(repo, '.git'))) {
     throw new Error(`ELF_REPO_DIR ${repo} is not a git checkout; clone elf-orders there (or set ELF_REPO_DIR)`);
@@ -26,7 +32,8 @@ export async function ensureWorktree(run: string, attack: string, ref: string): 
   let base = ref;
   if (hasOrigin && isLive('git')) {
     await git(repo, ['fetch', 'origin', ref]); // a read; push is the gated side effect
-    base = `origin/${ref}`;
+    // GitHub serves a reachable commit by sha; after the fetch the sha itself is a valid base.
+    base = isSha(ref) ? ref : `origin/${ref}`;
   }
   if (!existsSync(dir)) {
     mkdirSync(config.worktreeRoot, { recursive: true });
@@ -35,7 +42,8 @@ export async function ensureWorktree(run: string, attack: string, ref: string): 
   } else {
     log(`worktree ${dir} reused`);
   }
-  return { dir, branch, base };
+  const prBase = deployedBranch && !isSha(deployedBranch) ? deployedBranch : isSha(ref) ? config.elfBaseRef : ref;
+  return { dir, branch, base, prBase };
 }
 
 // Stage everything Droid changed and return the diff against the last commit.
@@ -66,7 +74,7 @@ export async function push(wt: Worktree): Promise<void> {
 export async function openDraftPr(wt: Worktree, title: string, body: string): Promise<string> {
   const bodyFile = join(tmpdir(), `guard-pr-${Date.now()}.md`);
   writeFileSync(bodyFile, body);
-  const args = ['pr', 'create', '--draft', '--repo', config.elfRepo || '<ELF_REPO>', '--base', config.elfBaseRef, '--head', wt.branch, '--title', title, '--body-file', bodyFile];
+  const args = ['pr', 'create', '--draft', '--repo', config.elfRepo || '<ELF_REPO>', '--base', wt.prBase || config.elfBaseRef, '--head', wt.branch, '--title', title, '--body-file', bodyFile];
   return effect('gh', `gh ${args.map((a) => (a.includes(' ') ? JSON.stringify(a) : a)).join(' ')}   # body ${body.length} chars`, async () => {
     const out = await execOk('gh', args);
     return out.trim().split('\n').pop() ?? '';

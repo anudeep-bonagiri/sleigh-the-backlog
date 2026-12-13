@@ -40,6 +40,6 @@ export async function POST(req: Request) {
   const url = p.deployment?.url ? `https://${String(p.deployment.url).replace(/^https?:\/\//, '')}` : undefined;
   const deployedAt = Number(event.createdAt) || Date.now();
 
-  const out = await createScanTask({ source: 'deploy', ref, deploymentUrl: url, deployedAt });
+  const out = await createScanTask({ source: 'deploy', ref, branch: branch || undefined, deploymentUrl: url, deployedAt });
   return Response.json({ queued: true, ...out });
 }

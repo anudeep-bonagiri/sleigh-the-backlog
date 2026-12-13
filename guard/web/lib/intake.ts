@@ -7,6 +7,7 @@ const channel = () => process.env.BOARD_CHANNEL || 'factory-security';
 export interface ScanRequest {
   source: 'deploy' | 'try' | 'sweep';
   ref: string; // commit sha or branch the Sandbox boots
+  branch?: string; // branch a deploy came from; the fix PR targets it
   deploymentUrl?: string;
   deployedAt?: number;
 }
@@ -22,6 +23,7 @@ export async function createScanTask(req: ScanRequest): Promise<{ run: string; t
     step: 'scan',
     run,
     ref: req.ref,
+    ...(req.branch ? { branch: req.branch } : {}),
     source: req.source,
     deployed: String(req.deployedAt ?? Date.now()),
   };

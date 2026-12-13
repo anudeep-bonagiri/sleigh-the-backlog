@@ -81,7 +81,7 @@ async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
   for (const a of open) {
     const title = `Fix ${a.id}: ${a.title}`;
     const body = [`run=${run} attack=${a.id} ref=${ref}`, `${EVIDENCE_MARK}${JSON.stringify(a)}`, `${SMOKE_MARK}${JSON.stringify(smoke.map((s) => s.name))}`].join('\n');
-    const id = await board.createTask(title, body, { step: 'fix', attack: a.id, run, ref }, 'scanner', `${run}-${a.id}`);
+    const id = await board.createTask(title, body, { step: 'fix', attack: a.id, run, ref, ...(task.labels.branch ? { branch: task.labels.branch } : {}) }, 'scanner', `${run}-${a.id}`);
     fixIds.push(id);
     await record(run, 'fix_queued', { task: id, title, evidence: a.evidence }, { attack: a.id });
   }
@@ -196,7 +196,7 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
   let wt: Worktree;
   let fixer: Fixer;
   try {
-    wt = await ensureWorktree(run, attackId, ref);
+    wt = await ensureWorktree(run, attackId, ref, task.labels.branch);
     fixer = createFixer(wt.dir, attackId);
   } catch (e) {
     const msg = (e as Error).message;
