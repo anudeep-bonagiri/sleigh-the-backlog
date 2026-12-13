@@ -89,6 +89,11 @@ function Tabs({ t, tab, upto }: { t: Trace; tab: Tab; upto?: number }) {
           {label} <span className="count">{n}</span>
         </Link>
       ))}
+      {t.findings.length ? (
+        <Link href={`/runs/${t.id}/map`} className="tab">
+          Map
+        </Link>
+      ) : null}
     </nav>
   );
 }

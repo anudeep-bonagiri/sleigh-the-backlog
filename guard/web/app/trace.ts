@@ -310,7 +310,9 @@ function shipOf(e: Ev, sample: boolean, fallbackBranch?: string): Ship {
 //   working: a fix round is under way
 //   queued:  the fix task waits for the fixer (shown as in progress)
 //   stalled: working or queued, but the run has had no new record for 10 minutes
-export type FindingState = 'fixed' | 'asked' | 'working' | 'queued' | 'stalled';
+//   open-pr: a fix for this hole is already waiting in a draft pull request from an earlier run,
+//            so this run filed no second fix task
+export type FindingState = 'fixed' | 'asked' | 'working' | 'queued' | 'stalled' | 'open-pr';
 export interface Finding {
   id: string;
   title: string;
@@ -324,6 +326,7 @@ export interface Finding {
   ship: Ship | null; // the pull request record, if one was written
   question?: string; // what the fixer asked the owner
   questionRound: number | null;
+  openPr?: { url?: string; num?: string }; // the earlier run's pull request (state open-pr)
   lastMs: number | null; // this task's latest record
 }
 
@@ -339,6 +342,7 @@ function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: b
   let ship = null as Ship | null;
   let question: string | undefined;
   let questionRound: number | null = null;
+  let openPr: Finding['openPr'];
   let fixedRound: number | null = null;
   let branch: string | undefined;
   let held: { round: number | null } | null = null; // the latest re-attack held, review pending
@@ -353,6 +357,11 @@ function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: b
       question = undefined;
     } else if (ship) {
       continue; // a pull request is final
+    } else if (e.kind === 'blocked' && e.data.skipped === true) {
+      const url = httpUrl(e.data.existingPr);
+      state = 'open-pr';
+      openPr = { url: sample ? undefined : url, num: /\/pull\/(\d+)/.exec(url ?? '')?.[1] ?? /#(\d+)/.exec(str(e.data.reason) ?? '')?.[1] };
+      question = undefined;
     } else if (e.kind === 'blocked') {
       state = 'asked';
       question = str(e.data.reason) ?? str(e.data.question) ?? 'The fixer asked the owner a question. The text was not recorded.';
@@ -393,6 +402,7 @@ function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: b
     ship,
     question,
     questionRound,
+    openPr,
     lastMs: times.length ? Math.max(...times) : null,
   };
 }
@@ -403,6 +413,7 @@ export const STATE_LABEL: Record<FindingState, string> = {
   working: 'In progress',
   queued: 'In progress',
   stalled: 'Stalled',
+  'open-pr': 'Fix already open',
 };
 // The short status of one finding, used on its badge and in the summary.
 export function findingStatus(f: Finding): string {
@@ -413,6 +424,7 @@ export function findingStatus(f: Finding): string {
     case 'working': return `In progress, round ${f.rounds || 1}`;
     case 'queued': return 'In progress, waiting for the fixer';
     case 'stalled': return 'Stalled';
+    case 'open-pr': return `Fix already open${f.openPr?.num ? ` in draft pull request #${f.openPr.num}` : ''}`;
   }
 }
 
@@ -424,6 +436,7 @@ export interface Counts {
   asked: number;
   inProgress: number; // working or queued
   stalledTasks: number; // stalled findings
+  alreadyOpen: number; // open-pr findings: a draft pull request from an earlier run covers them
 }
 export interface Trace extends Counts {
   id: string;
@@ -545,6 +558,7 @@ export function buildTrace(
     asked,
     inProgress,
     stalledTasks: count('stalled'),
+    alreadyOpen: count('open-pr'),
     prPending,
     flowsAfter: fixedFlows.length
       ? { ok: Math.min(...fixedFlows.map((c) => c.ok)), total: Math.max(...fixedFlows.map((c) => c.total)) }
@@ -666,6 +680,7 @@ export function findingTone(f: Finding, t: Trace): Status {
     case 'working': return { tone: 'blue', word: 'Fixing', detail: `round ${f.rounds || 1}` };
     case 'queued': return { tone: 'grey', word: 'Queued', detail: 'waiting for the fixer' };
     case 'stalled': return lastStep(t);
+    case 'open-pr': return { tone: 'green', word: 'Fix already open', detail: f.openPr?.num ? `draft pull request #${f.openPr.num}` : undefined };
   }
 }
 
@@ -691,6 +706,7 @@ export function countsText(t: Counts): string {
   if (t.asked) parts.push(`${t.asked} ${t.asked === 1 ? 'needs' : 'need'} you`);
   if (t.inProgress) parts.push(`${t.inProgress} in progress`);
   if (t.stalledTasks) parts.push(`${t.stalledTasks} stalled`);
+  if (t.alreadyOpen) parts.push(`${t.alreadyOpen} already ${t.alreadyOpen === 1 ? 'has' : 'have'} a draft pull request`);
   return parts.join(', ');
 }
 

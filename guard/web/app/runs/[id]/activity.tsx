@@ -252,6 +252,10 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
       return { ...base, actor: actorOf(e, 'fixer'), what: `${pre(e)}completed the Board task`, details: undefined };
     case 'blocked': {
       const said = str(e.data.reason) ?? str(e.data.question);
+      if (e.data.skipped === true) {
+        // The scanner found a hole that an open draft pull request already fixes: no question, no new task.
+        return { ...base, actor: actorOf(e, 'scanner'), what: `${pre(e)}fix already open, no second fix task`, details: said ? <p className="small muted"><Inline text={said} /></p> : undefined };
+      }
       return {
         ...base,
         actor: actorOf(e, 'fixer'),

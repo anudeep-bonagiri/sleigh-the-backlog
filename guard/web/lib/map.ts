@@ -66,6 +66,7 @@ export interface MapRow {
   pr?: PrNode;
   status: Line; // the row's state in a dot and a word
   tasks: { fix?: Task; review?: Task; publish?: Task };
+  covered?: boolean; // an open draft pull request from an earlier run covers this hole: no tasks this run
 }
 
 const routeOf = (request?: string): string | undefined => {
@@ -113,7 +114,9 @@ function fixNode(f: Finding, t: Trace): { fix?: FixNode; wait?: string } {
   const e = shownFix(f);
   if (!e) {
     const wait =
-      f.state === 'asked' ? 'No fix written' : f.state === 'stalled' ? 'No fix before the run stalled' : 'Waiting for the fixer agent';
+      f.state === 'open-pr'
+        ? 'Fix from an earlier run'
+        : f.state === 'asked' ? 'No fix written' : f.state === 'stalled' ? 'No fix before the run stalled' : 'Waiting for the fixer agent';
     return { wait };
   }
   const fix = fixOf(e);
@@ -146,7 +149,7 @@ const reviewerEv = (f: Finding, round: number | null) =>
 
 function recheckNode(f: Finding): { recheck?: MapRow['recheck']; wait?: string } {
   const c = f.last;
-  if (!c) return { wait: f.state === 'stalled' ? 'Not re-attacked before the run stalled' : 'Not re-attacked yet' };
+  if (!c) return { wait: f.state === 'open-pr' ? 'Checked in that run' : f.state === 'stalled' ? 'Not re-attacked before the run stalled' : 'Not re-attacked yet' };
   const flows = flowCount(c.flows);
   const flowText = flows ? `, ${flows.ok} of ${flows.total} flows` : '';
   const g = c.obs?.gotIn;
@@ -174,6 +177,10 @@ function prNode(f: Finding): PrNode {
   }
   if (ship) return { real: false, status: { tone: 'green', text: 'Task completed' }, note: 'no pull request link recorded' };
   switch (f.state) {
+    case 'open-pr':
+      return f.openPr?.url
+        ? { num: f.openPr.num, href: f.openPr.url, real: true, note: 'draft pull request, already open' }
+        : { real: false, status: { tone: 'green', text: 'Fix already open' }, note: f.openPr?.num ? `draft pull request #${f.openPr.num}` : undefined };
     case 'asked': return { real: false, status: { tone: 'amber', text: 'Needs you' }, note: f.question };
     case 'fixed': return { real: false, status: { tone: 'grey', text: 'Not opened yet' }, note: 'the fix held and passed review' };
     case 'stalled': return { real: false, status: { tone: 'grey', text: 'Stalled' }, note: 'no pull request before the run stopped' };
@@ -181,7 +188,7 @@ function prNode(f: Finding): PrNode {
   }
 }
 
-const rowTone = (f: Finding): Tone => (f.ship || f.state === 'fixed' ? 'green' : f.state === 'asked' ? 'amber' : 'red');
+const rowTone = (f: Finding): Tone => (f.ship || f.state === 'fixed' || f.state === 'open-pr' ? 'green' : f.state === 'asked' ? 'amber' : 'red');
 
 function statusOf(f: Finding): Line {
   switch (f.state) {
@@ -190,6 +197,7 @@ function statusOf(f: Finding): Line {
     case 'working': return { tone: 'blue', text: `Fixing, round ${f.rounds || 1}` };
     case 'queued': return { tone: 'grey', text: 'Queued, waiting for the fixer' };
     case 'stalled': return { tone: 'grey', text: 'Stalled' };
+    case 'open-pr': return { tone: 'green', text: `Fix already open${f.openPr?.num ? ` in #${f.openPr.num}` : ''}` };
   }
 }
 
@@ -225,6 +233,7 @@ function findingRow(f: Finding, t: Trace): MapRow {
     pr: prNode(f),
     status: statusOf(f),
     tasks: tasksOf(f, t),
+    covered: f.state === 'open-pr',
   };
 }
 

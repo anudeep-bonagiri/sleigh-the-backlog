@@ -125,7 +125,7 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
     ['Route', route ? <code key="r">{route}</code> : null],
     ['Branch', branch ? (real ? <a key="b" target="_blank" rel="noopener noreferrer" href={branchUrl(branch)}>{branch}</a> : <span key="b" className="standin">{branch}</span>) : null],
     ['Commit', sha ? <Sha key="s" sha={sha} href={real ? commitUrl(sha) : undefined} /> : null],
-    ['Pull request', f.ship?.pr ? <MaybeLink key="p" href={f.ship.pr} real={Boolean(f.ship.real)}>{prNum ? `#${prNum}` : 'draft'}</MaybeLink> : null],
+    ['Pull request', f.ship?.pr ? <MaybeLink key="p" href={f.ship.pr} real={Boolean(f.ship.real)}>{prNum ? `#${prNum}` : 'draft'}</MaybeLink> : f.openPr?.url ? <MaybeLink key="p" href={f.openPr.url} real>{f.openPr.num ? `#${f.openPr.num}` : 'draft'}</MaybeLink> : null],
   ];
   const task = f.task ? <BoardTask id={f.task} standIn={(queued ? !boardReal(queued) : false) || t.dryRun} sample={t.sample} /> : null;
   return (
@@ -152,7 +152,13 @@ export function FindingCard({ f, t, first = false }: { f: Finding; t: Trace; fir
           <CheckChips id={f.id} />
           <StatusDot s={findingTone(f, t)} />
         </div>
-        <ProbeTable attackId={f.id} before={f.before} after={f.last?.obs ?? null} afterLabel={f.last ? `After round ${f.last.round ?? '?'}` : 'After the fix'} />
+        <ProbeTable
+          attackId={f.id}
+          before={f.before}
+          after={f.last?.obs ?? null}
+          afterLabel={f.last ? `After round ${f.last.round ?? '?'}` : 'After the fix'}
+          missingAfter={f.state === 'open-pr' ? `fixed in draft PR${f.openPr?.num ? ` #${f.openPr.num}` : ''}` : undefined}
+        />
         {f.state === 'asked' ? (
           <div className="needs">
             <p className="needs-head"><StatusDot s={{ tone: 'amber', word: 'Needs you' }} /></p>
@@ -160,7 +166,24 @@ export function FindingCard({ f, t, first = false }: { f: Finding; t: Trace; fir
             <p className="small muted">Answer in the Board task thread. Nothing is opened or merged until you reply.</p>
           </div>
         ) : null}
-        <FixCard f={f} t={t} first={first} />
+        {f.state === 'open-pr' ? (
+          <div className="fixcard">
+            <div className="fix-head">
+              <div className="fix-text">
+                <p className="fix-by">
+                  A fix for this hole already held in an earlier run and waits in draft pull request{f.openPr?.num ? ` #${f.openPr.num}` : ''}. This run filed no second fix task.
+                </p>
+              </div>
+              <div className="fix-actions">
+                {f.openPr?.url ? (
+                  <a className="btn btn-sm" target="_blank" rel="noopener noreferrer" href={f.openPr.url}>Open draft pull request</a>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <FixCard f={f} t={t} first={first} />
+        )}
       </div>
       <Rail f={f} t={t} />
     </article>

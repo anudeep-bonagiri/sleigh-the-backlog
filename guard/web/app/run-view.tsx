@@ -98,12 +98,14 @@ export function ProbeTable({
   after,
   afterLabel,
   bodies = true,
+  missingAfter,
 }: {
   attackId?: string;
   before: Obs | null;
   after: Obs | null;
   afterLabel: string;
   bodies?: boolean;
+  missingAfter?: string; // what an After cell says when this run never re-attacked
 }) {
   const b = probesOf(before);
   const a = probesOf(after);
@@ -124,7 +126,7 @@ export function ProbeTable({
             <tr key={i}>
               <ReqCell request={r.request} />
               <td data-label="Before"><Result attackId={attackId} p={r.before} missing={b.partial ? 'not recorded' : 'not sent'} /></td>
-              <td data-label="After"><Result attackId={attackId} p={r.after} missing={a.partial ? 'not recorded' : after ? 'not sent' : 'not re-attacked yet'} /></td>
+              <td data-label="After"><Result attackId={attackId} p={r.after} missing={!after && missingAfter ? missingAfter : a.partial ? 'not recorded' : after ? 'not sent' : 'not re-attacked yet'} /></td>
             </tr>
           ))}
         </tbody>

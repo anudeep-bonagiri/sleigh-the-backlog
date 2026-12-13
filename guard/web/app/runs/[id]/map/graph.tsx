@@ -191,8 +191,8 @@ export function List({ rows, live }: { rows: MapRow[]; live: boolean }) {
 }
 
 // ---------- the Board handoffs under the graph ----------
-function TaskId({ task, same, sample }: { task?: Task; same?: boolean; sample: boolean }) {
-  if (!task) return <span className="muted">not recorded</span>;
+function TaskId({ task, same, sample, missing = 'not recorded' }: { task?: Task; same?: boolean; sample: boolean; missing?: string }) {
+  if (!task) return <span className="muted">{missing}</span>;
   if (same) return <span className="muted">same as fix</span>;
   const short = shortTask(task.id);
   if (task.standIn) return <span className="smap-task" title={task.id}><code>{short}</code> <span className="muted">(stand-in)</span></span>;
@@ -224,9 +224,9 @@ export function Tasks({ rows, t }: { rows: MapRow[]; t: Trace }) {
           {holes.map((r) => (
             <tr key={r.key}>
               <td><span className="smap-check">{r.check}</span></td>
-              <td><TaskId task={r.tasks.fix} sample={t.sample} /></td>
-              <td><TaskId task={r.tasks.review} same={Boolean(r.tasks.review && r.tasks.review.id === r.tasks.fix?.id)} sample={t.sample} /></td>
-              <td><TaskId task={r.tasks.publish} same={Boolean(r.tasks.publish && r.tasks.publish.id === r.tasks.fix?.id)} sample={t.sample} /></td>
+              <td><TaskId task={r.tasks.fix} sample={t.sample} missing={r.covered ? 'none this run' : undefined} /></td>
+              <td><TaskId task={r.tasks.review} same={Boolean(r.tasks.review && r.tasks.review.id === r.tasks.fix?.id)} sample={t.sample} missing={r.covered ? 'none this run' : undefined} /></td>
+              <td><TaskId task={r.tasks.publish} same={Boolean(r.tasks.publish && r.tasks.publish.id === r.tasks.fix?.id)} sample={t.sample} missing={r.covered ? 'none this run' : undefined} /></td>
               <td className="smap-now"><Dot tone={r.status.tone} text={r.status.text} /></td>
             </tr>
           ))}
