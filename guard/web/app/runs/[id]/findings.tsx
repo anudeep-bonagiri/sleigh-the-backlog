@@ -142,8 +142,6 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
 }
 
 export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
-  const hit = probesOf(f.before).probes.find((p) => p.gotIn === true);
-  const req = hit?.request ? splitRequest(hit.request) : null;
   return (
     <article className="card finding" id={`task-${f.id}`}>
       <div className="finding-main">
@@ -152,12 +150,6 @@ export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
           <CheckChips id={f.id} />
           <StatusDot s={findingTone(f, t)} />
         </div>
-        {req ? (
-          <p className="finding-req">
-            <span className="k">Request</span> <code>{req.code}</code>
-            {req.note ? <span className="muted">, {req.note}</span> : null}
-          </p>
-        ) : null}
         <ProbeTable attackId={f.id} before={f.before} after={f.last?.obs ?? null} afterLabel={f.last ? `After round ${f.last.round ?? '?'}` : 'After the fix'} />
         {f.state === 'asked' ? (
           <div className="needs">

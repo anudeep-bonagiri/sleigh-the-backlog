@@ -1,6 +1,7 @@
 // Shared pieces of the run pages: verdict badges, the before and after table, flows, diffs, links that
 // may be stand-ins, reviewer text and the notes about where records came from.
 import type { ReactNode } from 'react';
+import { splitRequest } from '@/lib/proof';
 import { CopyButton } from './copy-button';
 import { boardThreadUrl } from './site';
 import { alignProbes, flowCount, notTested, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
@@ -28,6 +29,18 @@ function Result({ attackId, p, missing }: { attackId?: string; p?: Probe; missin
       {numeric ? <code className="res-code">{status}</code> : null}
       <span>{numeric ? rest.join(', ') : r.text}</span>
     </span>
+  );
+}
+
+// The request cell: method and path in mono, the plain-English part ("signed in as bob; order belongs to
+// alice") in the text face under it.
+function ReqCell({ request }: { request: string }) {
+  const r = splitRequest(request);
+  return (
+    <td className="req">
+      <code className="req-code">{r.code}</code>
+      {r.note ? <span className="req-note">{r.note}</span> : null}
+    </td>
   );
 }
 
@@ -66,7 +79,7 @@ export function ProbeList({ attackId, obs }: { attackId?: string; obs: Obs | nul
         <tbody>
           {probes.map((p, i) => (
             <tr key={i}>
-              <td className="mono req">{p.request ?? 'request not recorded'}</td>
+              <ReqCell request={p.request ?? 'request not recorded'} />
               <td><Result attackId={attackId} p={p} missing="not recorded" /></td>
             </tr>
           ))}
@@ -109,7 +122,7 @@ export function ProbeTable({
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
-              <td className="mono req">{r.request}</td>
+              <ReqCell request={r.request} />
               <td data-label="Before"><Result attackId={attackId} p={r.before} missing={b.partial ? 'not recorded' : 'not sent'} /></td>
               <td data-label="After"><Result attackId={attackId} p={r.after} missing={a.partial ? 'not recorded' : after ? 'not sent' : 'not re-attacked yet'} /></td>
             </tr>
