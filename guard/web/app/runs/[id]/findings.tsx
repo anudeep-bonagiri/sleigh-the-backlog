@@ -103,7 +103,7 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
         ) : (
           <span className="kv muted">Not re-attacked yet</span>
         )}
-        {review && !review.skipped ? <span className="kv">Reviewer: <strong>{reviewWord(review.verdict)}</strong></span> : null}
+        {review && !review.skipped ? <span className="kv">Reviewer:<strong>{reviewWord(review.verdict)}</strong></span> : null}
         {maxRound(f) > 1 ? <span className="kv muted">{plural(maxRound(f), 'round')} in all, each in Activity</span> : null}
       </p>
     </div>
