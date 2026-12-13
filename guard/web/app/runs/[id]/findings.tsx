@@ -13,9 +13,11 @@ import {
   fixOf,
   flowCount,
   gitReal,
+  notTested,
   plural,
   probesOf,
   reviewOf,
+  reviewWord,
   type Ev,
   type Finding,
   type Flow,
@@ -99,7 +101,7 @@ function FixCard({ f, t }: { f: Finding; t: Trace }) {
         ) : (
           <span className="kv muted">Not re-attacked yet</span>
         )}
-        {review && !review.skipped ? <span className="kv">Reviewer agent (a read-only Factory Droid): <strong>{review.verdict ?? 'no verdict'}</strong></span> : null}
+        {review && !review.skipped ? <span className="kv">Reviewer: <strong>{reviewWord(review.verdict)}</strong></span> : null}
         {maxRound(f) > 1 ? <span className="kv muted">{plural(maxRound(f), 'round')} in all, each in Activity</span> : null}
       </p>
     </div>
@@ -196,7 +198,7 @@ export function ChecksTable({ t }: { t: Trace }) {
                   <span className="chips"><CheckChips id={a.id} /></span>
                 </td>
                 <td className="ck-result">
-                  {a.applicable ? <Verdict gotIn={a.gotIn} /> : <span className="muted small">Not applicable</span>}
+                  {a.applicable ? <Verdict gotIn={a.gotIn} /> : <span className="muted small">{notTested(a.id)}</span>}
                   {f ? <span className="ck-now"><StatusDot s={nowOf(f, t)} plain /></span> : null}
                 </td>
               </tr>

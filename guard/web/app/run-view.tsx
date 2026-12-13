@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { CopyButton } from './copy-button';
 import { boardThreadUrl } from './site';
-import { alignProbes, flowCount, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
+import { alignProbes, flowCount, notTested, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
 
 // ---------- verdicts: the only filled badges ----------
 export function Verdict({ gotIn, again = false }: { gotIn: boolean | null | undefined; again?: boolean }) {
@@ -13,7 +13,7 @@ export function Verdict({ gotIn, again = false }: { gotIn: boolean | null | unde
 }
 
 export function ObsVerdict({ obs, again = false }: { obs: Obs; again?: boolean }) {
-  if (!obs.applicable) return <span className="muted small">Not applicable</span>;
+  if (!obs.applicable) return <span className="muted small">{notTested(obs.id)}</span>;
   return <Verdict gotIn={obs.gotIn} again={again} />;
 }
 
@@ -303,6 +303,7 @@ function splitCheck(text: string): { head: string; expected?: string; observed?:
   return { head: m[1].trim(), expected: m[2].trim().replace(/\.$/, '') + '.', observed, quote };
 }
 
+const MARK: Record<string, string> = { PASS: 'passed', FAIL: 'failed', BLOCKED: 'needs you' };
 export function ReviewLines({ lines }: { lines: { kind: string; result?: string; text: string }[] }) {
   if (!lines.length) return null;
   return (
@@ -314,7 +315,7 @@ export function ReviewLines({ lines }: { lines: { kind: string; result?: string;
         return (
           <li key={i}>
             <p className="review-head">
-              <span className={`mark${l.result === 'PASS' ? '' : ' fail'}`}>{l.result}</span> <Inline text={c.head} />
+              <span className={`mark${l.result === 'PASS' ? '' : ' fail'}`}>{MARK[l.result ?? ''] ?? l.result?.toLowerCase()}</span> <Inline text={c.head} />
             </p>
             {c.expected ? (
               <dl className="review-eo">

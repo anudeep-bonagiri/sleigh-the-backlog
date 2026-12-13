@@ -95,7 +95,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .chip-mono { font-family: var(--mono); font-size: 12px; }
 
 /* attack verdicts: the only filled badges */
-.badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.6; white-space: nowrap; color: #fff; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: #fff; }
 .badge.got-in { background: var(--red); }
 .badge.blocked { background: var(--ink); }
 
@@ -244,7 +244,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .review li { padding: 8px 0; overflow-wrap: anywhere; }
 .review li + li { border-top: 1px solid var(--line); }
 .review-head { margin: 0 0 4px; font-weight: 500; }
-.review .mark { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; margin-right: 4px; }
+.review .mark { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; margin-right: 4px; }
 .review .mark.fail { color: var(--red); border-color: #efc9c5; }
 .review-eo { margin: 0; display: grid; gap: 3px; }
 .review-eo > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }

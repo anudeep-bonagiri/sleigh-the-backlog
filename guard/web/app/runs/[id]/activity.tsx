@@ -16,6 +16,7 @@ import {
   gitReal,
   offset,
   reviewOf,
+  reviewWord,
   shortRef,
   startedBy,
   str,
@@ -217,7 +218,7 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
       const r = reviewOf(e);
       const actor = actorOf(e, 'reviewer');
       if (actor === 'owner') {
-        return { ...base, actor, what: `${pre(e)}approved in the Board thread${r.verdict ? ` (${r.verdict})` : ''}`, details: <ReviewLines lines={r.lines} /> };
+        return { ...base, actor, what: `${pre(e)}approved in the Board thread`, details: <ReviewLines lines={r.lines} /> };
       }
       if (r.skipped) {
         return { ...base, actor, what: `${pre(e)}review skipped: the re-attack had already failed`, details: <p>The plain-code result decides, so there was nothing to review.</p> };
@@ -225,7 +226,7 @@ function lineOf(e: Ev, t: Trace, f: Finding | undefined): Line {
       return {
         ...base,
         actor,
-        what: `${pre(e)}reviewed the diff and the evidence: ${r.verdict ?? 'no verdict recorded'}`,
+        what: `${pre(e)}reviewed the diff and the evidence: ${reviewWord(r.verdict)}`,
         details: <ReviewLines lines={r.lines} />,
       };
     }

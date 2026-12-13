@@ -32,8 +32,8 @@ rounded:
 components:
   status: { shape: "8px dot + word", size: 14px, rule: "never a filled pill" }
   chip: { border: "1px {colors.hairline-strong}", rounded: "{rounded.control}", use: "severity and CWE of a check" }
-  verdict-got-in: { background: "{colors.red}", color: "{colors.on-primary}", case: upper }
-  verdict-blocked: { background: "{colors.ink}", color: "{colors.on-primary}", case: upper }
+  verdict-got-in: { background: "{colors.red}", color: "{colors.on-primary}", case: sentence, text: "Got in" }
+  verdict-blocked: { background: "{colors.ink}", color: "{colors.on-primary}", case: sentence, text: "Blocked" }
   button-primary: { background: "{colors.ink}", color: "{colors.on-primary}", rounded: "{rounded.control}" }
   button-quiet: { background: "{colors.canvas}", border: "1px {colors.hairline-strong}", rounded: "{rounded.control}" }
   card: { border: "1px {colors.hairline}", rounded: "{rounded.card}", shadow: none }
@@ -60,7 +60,7 @@ Key characteristics:
 
 ## Typography
 
-Headlines at weight 600 with slight negative tracking, body at 400. Meta text is 13px to 14px in `ink-muted`. Labels are sentence case, no letter-spacing. The two verdict badges, GOT IN and BLOCKED, are the only uppercase text. Numbers are tabular everywhere so counts line up.
+Headlines at weight 600 with slight negative tracking, body at 400. Meta text is 13px to 14px in `ink-muted`. Labels are sentence case, no letter-spacing, and so are the two verdict badges, "Got in" and "Blocked". Nothing is uppercase. Numbers are tabular everywhere so counts line up.
 
 ## Layout
 
@@ -90,7 +90,8 @@ Radii 4px (verdict badges, inline status codes), 6px (buttons, chips, copy butto
 - Reviewer text: backticks become `<code>`; "expected X; observed Y (evidence)" becomes labelled Expected, Observed and Evidence lines.
 - Normal flows tab: one table, a row per flow, a column for the deploy and one per fixed copy.
 - Runs list (deployments style): status dot and word, run id in mono with a muted line (how it started, or the stall reason and last step), branch or commit, counts in fixed columns ("3 found", "2 fixed", "1 needs you"), relative time right-aligned.
-- Verdict badges: GOT IN on red, BLOCKED on ink. Only attacks are ever "Blocked". Nothing else uses a filled badge.
+- Verdict badges: "Got in" on red, "Blocked" on ink, sentence case. Only attacks are ever "Blocked". Nothing else uses a filled badge.
+- One vocabulary for results: a request in a table reads its HTTP status and "got in" or "blocked", nothing else (no "not found", "refused" or "PASS"). The reviewer reads "Reviewer: passed" or "Reviewer: needs you". A check that did not run reads "Not tested" with the reason, for A4 "Not tested: this deploy has no checkout route".
 
 ## Do's and Don'ts
 

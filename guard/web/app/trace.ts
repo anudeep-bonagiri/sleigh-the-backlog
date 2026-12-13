@@ -156,30 +156,18 @@ export function alignProbes(before: Probe[], after: Probe[]): ProbeRow[] {
   return rows;
 }
 
-// What a blocked request did not return, by attack. Read with an HTTP status in front: "200, key not in body".
-const KEPT_OUT: Record<string, string> = {
-  A1: "alice's order not in body",
-  A2: 'customer data not in body',
-  A3: 'key not in body',
-  A4: 'real price charged',
-};
-// One request's result in a few words. A blocked request with a 2xx status says what was not in the body,
-// never just "blocked".
-export function probeResult(attackId: string | undefined, p: Probe): { text: string; gotIn: boolean | null } {
-  const code = num(p.status);
-  const status = p.status ?? 'no status';
-  if (p.gotIn === true) return { text: `${status}, got in`, gotIn: true };
-  if (p.gotIn === null) return { text: p.status ? `${status}, no verdict recorded` : 'no result recorded', gotIn: null };
-  let why: string;
-  if (code === undefined || code === 0) why = 'no response';
-  else if (code >= 200 && code < 300) why = (attackId && KEPT_OUT[attackId]) ?? 'protected data not in body';
-  else if (code >= 300 && code < 400) why = 'redirected';
-  else if (code === 401 || code === 403) why = 'refused';
-  else if (code === 404) why = 'not found';
-  else if (code >= 500) why = 'server error';
-  else why = 'refused';
-  return { text: code === undefined ? why : `${status}, ${why}`, gotIn: false };
+// One request's result: the HTTP status and "got in" or "blocked", nothing else.
+export function probeResult(_attackId: string | undefined, p: Probe): { text: string; gotIn: boolean | null } {
+  const lead = p.status ? `${p.status}, ` : '';
+  if (p.gotIn === true) return { text: `${lead}got in`, gotIn: true };
+  if (p.gotIn === false) return { text: `${lead}blocked`, gotIn: false };
+  return { text: 'no result recorded', gotIn: null };
 }
+// The reviewer's verdict in words: "passed", or "needs you" for anything else.
+export const reviewWord = (verdict?: string) => (verdict === 'PASS' ? 'passed' : verdict ? 'needs you' : 'no verdict recorded');
+// A check that did not run on this deploy, with the reason when it is known.
+const NOT_TESTED: Record<string, string> = { A4: 'this deploy has no checkout route' };
+export const notTested = (id?: string) => `Not tested${id && NOT_TESTED[id] ? `: ${NOT_TESTED[id]}` : ''}`;
 // A short line for one attack result: the request that got in, or what each request returned.
 export function obsLine(attackId: string | undefined, obs: Obs | null): string {
   const { probes } = probesOf(obs);
