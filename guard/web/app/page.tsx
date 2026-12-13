@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { NAME } from '@/lib/brand';
 import { AutoRefresh } from './auto-refresh';
 import { LocalTime } from './local-time';
+import { Proof } from './proof';
 import { LISTED_SAMPLES, loadRuns } from './run-data';
 import { TARGET } from './site';
-import { duration, headline, phaseLabel, shortRef, sourceLabel, type Trace } from './trace';
+import { duration, phaseLabel, shortRef, sourceLabel, type Trace } from './trace';
 import { TryIt } from './try-it';
 
 export const dynamic = 'force-dynamic';
@@ -94,33 +95,12 @@ function Counts({ t }: { t: Trace }) {
   );
 }
 
-// The newest run whose scan finished, in one sentence.
-function Latest({ t }: { t: Trace }) {
-  return (
-    <section className="latest" aria-labelledby="latest-h">
-      <p className="label" id="latest-h">
-        {t.sample ? 'Sample run' : 'Latest finished scan'} {t.sample ? null : <Tags t={t} />}{' '}
-        <span className={`tag${hotTag(t) ? ' hot' : ''}`}>{phaseLabel(t)}</span>
-      </p>
-      <p className="latest-head">{headline(t)}</p>
-      <p className="muted small">
-        {TARGET.name}
-        {t.ref ? ` at ${shortRef(t.ref)}` : ''}, from {sourceLabel(t.source)}
-        {t.startMs !== null ? <>, <LocalTime ms={t.startMs} /></> : null}.{' '}
-        {t.stalled && t.lastMs !== null ? <>Stalled: last step at <LocalTime ms={t.lastMs} mode="time" />. </> : null}
-        <Link href={`/runs/${t.id}`}>Open the run and its trace</Link>
-      </p>
-    </section>
-  );
-}
-
 export default async function Home({ searchParams }: { searchParams: Promise<{ scan?: string | string[] }> }) {
   const { scan } = await searchParams;
   const { live, samples, failed } = await loadRuns();
   const now = Date.now();
   const listed = live;
   const runs = listed.length ? listed.slice(0, SHOWN) : samples;
-  const latest = live.find((t) => t.scanDone) ?? samples.find((t) => t.scanDone);
   const anyActive = live.some((t) => t.active);
   return (
     <main className="wrap">
@@ -128,6 +108,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         <span className="for">For owners of small web apps who ship fast, often with AI-written code:</span>{' '}
         {NAME} attacks a copy of your app on every deploy, fixes what got in, and hands you a draft pull request with the proof.
       </h1>
+      <Proof live={live} samples={samples} />
 
       <section className="try-sec" aria-label="Try it">
         <TryIt initial={typeof scan === 'string' ? scan : undefined} />
@@ -135,8 +116,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
           Runs the whole loop on our demo shop, <a href={TARGET.url}>{TARGET.name}</a>, which has fake data and holes left in on purpose. One scan per 5 minutes.
         </p>
       </section>
-
-      {latest ? <Latest t={latest} /> : null}
 
       <section aria-labelledby="runs-h">
         <h2 id="runs-h">Recent runs</h2>
