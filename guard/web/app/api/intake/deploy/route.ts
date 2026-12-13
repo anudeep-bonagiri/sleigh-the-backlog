@@ -32,6 +32,10 @@ export async function POST(req: Request) {
     return Response.json({ ignored: `project ${want ? projectId : name}` });
   }
   const meta = p.deployment?.meta ?? {};
+  // The factory's own fix branches deploy too. Scanning them would queue fixes for the holes each
+  // branch did not touch, which opens more branches, which deploy again: a loop. Skip them.
+  const branch = String(meta.githubCommitRef || '');
+  if (branch.startsWith('guard/')) return Response.json({ ignored: `factory branch ${branch}` });
   const ref = String(meta.githubCommitSha || meta.githubCommitRef || 'main');
   const url = p.deployment?.url ? `https://${String(p.deployment.url).replace(/^https?:\/\//, '')}` : undefined;
   const deployedAt = Number(event.createdAt) || Date.now();
