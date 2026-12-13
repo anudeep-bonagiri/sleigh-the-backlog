@@ -36,13 +36,24 @@ export class Target {
     const headers: Record<string, string> = { ...this.headers, accept: "application/json, text/html" };
     if (init.session) headers.cookie = init.session.cookie;
     if (init.body !== undefined) headers["content-type"] = "application/json";
-    const res = await fetch(url, {
-      method,
-      headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      redirect: "manual",
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
+    // One retry when a request hangs or the connection drops: a fresh Sandbox URL sometimes stalls on
+    // its first connection. A second failure throws, and the caller counts the check as not passed.
+    let res: Response;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        res = await fetch(url, {
+          method,
+          headers,
+          body: init.body === undefined ? undefined : JSON.stringify(init.body),
+          redirect: "manual",
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+        break;
+      } catch (e) {
+        const name = (e as Error)?.name;
+        if (attempt >= 2 || !(name === "TimeoutError" || name === "AbortError" || name === "TypeError")) throw e;
+      }
+    }
     const text = await res.text();
     let json: unknown = null;
     try {
