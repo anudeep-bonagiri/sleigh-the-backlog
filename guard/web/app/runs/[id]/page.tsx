@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { NAME } from '@/lib/brand';
 import { AutoRefresh } from '../../auto-refresh';
 import { LocalTime } from '../../local-time';
+import { CHECKS, type Severity } from '@/lib/checks';
 import { loadRun, runIdTime } from '../../run-data';
 import { SourceNotes } from '../../run-view';
 import { TARGET } from '../../site';
@@ -14,10 +16,24 @@ import { ChecksTable, FindingCard, FlowsTab, flowNames } from './findings';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+// One Blob read per request, shared by the metadata and the page.
+const load = cache((id: string, upto?: number) => loadRun(id, { upto }));
+
+// A run link pasted in Slack or an issue unfurls as the run's own sentence.
+export async function generateMetadata({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ upto?: string | string[] }> }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `Run ${id} | ${NAME}` };
+  const { upto } = await searchParams;
+  const n = typeof upto === 'string' && /^\d+$/.test(upto) ? Number(upto) : undefined;
+  const t = await load(id, n).catch(() => null);
+  if (!t) return { title: `Run ${id} | ${NAME}` };
+  const title = headline(t);
+  const description = `${TARGET.name}, ${startedBy(t.source)}. Run ${id}.`;
+  return { title: `${title} | ${NAME}`, description, openGraph: { title, description, siteName: NAME, type: 'article' }, twitter: { card: 'summary', title, description } };
 }
+
+// Worst first: a scanner lists Critical before High.
+const RANK: Record<Severity, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+const rankOf = (id: string) => (CHECKS[id] ? RANK[CHECKS[id].severity] : 9);
 
 function Crumbs({ id }: { id: string }) {
   return (
@@ -124,7 +140,7 @@ export default async function RunPage({
   const { upto, tab: rawTab } = await searchParams;
   const n = typeof upto === 'string' && /^\d{1,4}$/.test(upto) ? Number(upto) : undefined;
   const tab: Tab = rawTab === 'activity' || rawTab === 'flows' ? rawTab : 'findings';
-  const t = await loadRun(id, { upto: n });
+  const t = await load(id, n);
   if (!t) {
     const idTime = runIdTime(id);
     if (idTime !== null && Math.abs(Date.now() - idTime) < 20 * 60_000) return <Pending id={id} />;
@@ -145,6 +161,7 @@ export default async function RunPage({
           <span>{startedBy(t.source)}</span>
           {t.startMs !== null ? <span><LocalTime ms={t.startMs} /></span> : null}
           {took ? <span>took {took}</span> : null}
+          {t.source === 'deploy' ? <span>deploy not held up, a copy was attacked</span> : null}
         </p>
         {t.active ? <p className="meta small">Live. This page refreshes every 5 seconds.</p> : null}
         <SourceNotes trace={t} />
@@ -156,7 +173,12 @@ export default async function RunPage({
       {tab === 'findings' ? (
         <section aria-label="Findings">
           {t.findings.length ? (
-            t.findings.map((f, i) => <FindingCard key={f.id} f={f} t={t} first={i === 0} />)
+            <>
+              <p className="tab-lede muted small">Each finding is a request that got in on a copy of this deploy, worst first. Checks that did not get in are listed at the end, not raised.</p>
+              {[...t.findings]
+                .sort((a, b) => rankOf(a.id) - rankOf(b.id) || a.id.localeCompare(b.id))
+                .map((f, i) => <FindingCard key={f.id} f={f} t={t} first={i === 0} />)}
+            </>
           ) : (
             <p className="empty">
               {t.phase === 'clean' ? 'No attack got in, so there is nothing to fix.' : t.stalled ? 'The run stalled before the scan finished.' : 'The scan has not finished yet.'}

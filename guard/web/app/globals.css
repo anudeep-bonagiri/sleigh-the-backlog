@@ -186,7 +186,8 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .fix-sum { font-size: 15px; font-weight: 600; margin: 0; }
 .fix-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .fix-files { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.fix-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 0; padding: 10px 14px; }
+.fix-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.fixcard > :last-child { border-bottom: 0; }
 .kv { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 /* diff: unified, file header, tinted rows */

@@ -59,7 +59,7 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
   const stand = e.data.droid === 'fake';
   const who = stand ? 'a stand-in script, not the fixer agent' : agent;
   const held = f.state === 'fixed';
-  const lead = held ? 'Fix by' : f.state === 'working' || f.state === 'queued' ? 'Latest fix by' : 'Last fix by';
+  const lead = held ? 'AI-written fix by' : f.state === 'working' || f.state === 'queued' ? 'Latest AI-written fix by' : 'Last AI-written fix by';
   const check = f.last && (f.last.round === null || f.last.round === e.round) ? f.last : null;
   const review = reviewFor(f, e.round);
   const ship = f.ship;
@@ -68,10 +68,22 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
   const flows = flowCount(check?.flows ?? null);
   return (
     <div className="fixcard">
+      <p className="fix-foot small">
+        {check ? (
+          <>
+            <span className="kv"><strong>Same attack on a fresh build of this fix</strong> <Verdict gotIn={check.obs?.gotIn} again /></span>
+            {flows ? <span className="kv">{flows.ok} of {flows.total} normal flows pass</span> : null}
+          </>
+        ) : (
+          <span className="kv muted">Not re-attacked yet</span>
+        )}
+        {review && !review.skipped ? <span className="kv">Reviewer:<strong>{reviewWord(review.verdict)}</strong></span> : null}
+        {maxRound(f) > 1 ? <span className="kv muted">{plural(maxRound(f), 'round')} in all, each in Activity</span> : null}
+      </p>
       <div className="fix-head">
         <div className="fix-text">
           <p className="fix-by">
-            {lead} {who}, round {e.round ?? '?'}
+            {stand ? lead.replace('AI-written ', '') : lead} {who}, round {e.round ?? '?'}
             {!held && check?.obs?.gotIn === true ? '. It did not hold.' : ''}
           </p>
           {fix.summary ? <p className="fix-sum"><Inline text={dropId(f.id, fix.summary)} /></p> : null}
@@ -94,18 +106,6 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
           {ship?.filesUrl && real ? <> (<a target="_blank" rel="noopener noreferrer" href={ship.filesUrl}>diff on GitHub</a>)</> : commit ? <> (<a target="_blank" rel="noopener noreferrer" href={commit}>diff on GitHub</a>)</> : null}
         </p>
       ) : null}
-      <p className="fix-foot small">
-        {check ? (
-          <>
-            <span className="kv">Re-attack <Verdict gotIn={check.obs?.gotIn} again /></span>
-            {flows ? <span className="kv">{flows.ok} of {flows.total} normal flows pass</span> : null}
-          </>
-        ) : (
-          <span className="kv muted">Not re-attacked yet</span>
-        )}
-        {review && !review.skipped ? <span className="kv">Reviewer:<strong>{reviewWord(review.verdict)}</strong></span> : null}
-        {maxRound(f) > 1 ? <span className="kv muted">{plural(maxRound(f), 'round')} in all, each in Activity</span> : null}
-      </p>
     </div>
   );
 }

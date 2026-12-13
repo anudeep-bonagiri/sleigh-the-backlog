@@ -16,9 +16,9 @@ const SHOWN = 12;
 const HOW: { title: string; text: string }[] = [
   {
     title: 'Boot copy',
-    text: 'Your app deploys and a scan task lands on Vercel Board, a private channel where each step is a Board task the agents claim. The scanner boots a throwaway copy of the deploy in a Vercel Sandbox.',
+    text: 'Your app deploys as usual, nothing is held up, and a scan task lands on Vercel Board, a private channel where each step is a Board task the agents claim. The scanner boots a throwaway copy of the deploy in a Vercel Sandbox.',
   },
-  { title: 'Attack', text: 'Plain code attacks the copy, never your live app. No model decides whether an attack got in.' },
+  { title: 'Attack', text: 'Plain code attacks the copy, never your live app. No model decides whether an attack got in. You only hear about a hole when a request actually got in, never because a package version matched a list.' },
   { title: 'Fix', text: 'Each attack that got in becomes a Board task for the fixer agent (a Factory Droid with edit-only tools), which writes the smallest fix on its own branch.' },
   { title: 'Re-attack', text: 'The same requests go to a fresh build of the fix, along with the normal flows a real user needs. Up to 3 rounds.' },
   { title: 'Review', text: 'The reviewer agent, read-only, checks the diff against the evidence. If no fix holds, the task needs you: it asks you in the Board thread.' },
