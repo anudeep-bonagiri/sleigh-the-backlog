@@ -6,7 +6,39 @@
 .smap-head .lede { margin-top: 8px; font-size: 16px; }
 .smap-head .meta a { color: var(--ink); }
 
-.smap { margin-top: 28px; }
+/* ---------- the dark canvas: a full-bleed band that holds only the map ----------
+   The page header above and the Board tasks table below stay on the light page. Inside the band the
+   tokens are swapped for dark ones, so every rule below keeps using the same variables. Status colours
+   are brightened to read on near-black and keep their one meaning each. */
+html:has(.smap-page) { overflow-x: clip; } /* the band is 100vw wide; a classic scrollbar must not add sideways scroll */
+.smap {
+  --bg: #0f1115;
+  --card: #171a21;
+  --ink: #e8eaed;
+  --muted: #9aa0a6;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.1);
+  --off: rgba(255, 255, 255, 0.24); /* dashed: a step not reached */
+  --soft: #1d2129;
+  --red: #f87171;
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --blue: #60a5fa;
+  --grey: #6b7280;
+  margin: 28px calc(50% - 50vw) 0;
+  padding: 26px calc(50vw - 50%) 28px;
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: center top;
+  border-block: 1px solid var(--line);
+  color: var(--ink);
+}
+.smap a { text-decoration-color: rgba(255, 255, 255, 0.3); }
+.smap a:hover { text-decoration-color: currentColor; }
+.smap .chip { background: transparent; border-color: rgba(255, 255, 255, 0.16); color: var(--ink); }
+.smap .badge.got-in { background: var(--red); color: #1a0b0b; }
+.smap .badge.blocked { background: #3a3f4b; color: var(--ink); }
 
 /* ---------- desktop: the graph, wider than the text column ---------- */
 .smap-graph {
@@ -32,11 +64,11 @@
   padding: 9px 10px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  background: var(--bg);
+  background: var(--card);
   font-size: 13.5px;
   line-height: 1.4;
 }
-.smap-node.is-wait { border-style: dashed; color: var(--muted); }
+.smap-node.is-wait { border-style: dashed; border-color: var(--off); color: var(--muted); }
 .smap-node .chips { gap: 4px; }
 .smap-node .chip { height: 20px; padding: 0 6px; font-size: 12px; }
 .smap-node .chip-mono { font-size: 11.5px; }
@@ -49,7 +81,7 @@
 .e-blue { stroke: var(--blue); }
 .e-ink { stroke: var(--ink); }
 .e-grey { stroke: var(--grey); }
-.smap-edge.e-off { stroke: var(--line-strong); stroke-dasharray: 4 4; }
+.smap-edge.e-off { stroke: var(--off); stroke-dasharray: 4 4; }
 
 /* ---------- what a box holds ---------- */
 .smap-route { font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-wrap: break-word; }
@@ -67,12 +99,12 @@
 .smap .status .dot { align-self: flex-start; margin-top: 0.42em; }
 .smap .status-word { white-space: normal; }
 
-.smap-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 18px 0 0; }
+.smap-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
 .smap-legend span { display: inline-flex; align-items: center; gap: 8px; }
 
 /* ---------- phone and narrow windows: one list per check ---------- */
 .smap-list { display: none; list-style: none; margin: 0; padding: 0; }
-.smap-item { --tone: var(--grey); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px 4px; }
+.smap-item { --tone: var(--grey); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 12px 14px 4px; background: var(--card); }
 .smap-item + .smap-item { margin-top: 12px; }
 .smap-item.t-red { --tone: var(--red); }
 .smap-item.t-green { --tone: var(--green); }
@@ -89,14 +121,14 @@
   height: 9px;
   border: 2px solid var(--tone);
   border-radius: 50%;
-  background: var(--bg);
+  background: var(--card);
   box-sizing: border-box;
 }
 .smap-step::after { content: ""; position: absolute; left: 4.5px; top: 15px; bottom: 1px; width: 2px; background: var(--tone); }
 .smap-step.is-last::after { display: none; }
-.smap-step.is-off::before { border-color: var(--line-strong); border-style: dashed; }
+.smap-step.is-off::before { border-color: var(--off); border-style: dashed; }
 .smap-step.is-off::after,
-.smap-step:has(+ .smap-step.is-off)::after { background: none; border-left: 2px dashed var(--line-strong); width: 0; }
+.smap-step:has(+ .smap-step.is-off)::after { background: none; border-left: 2px dashed var(--off); width: 0; }
 .smap-step-k { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
 .smap-step-v { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
 .smap-step-v .chips { gap: 6px; }
@@ -116,6 +148,7 @@
 /* Below 1180 the seven columns get too narrow to read: the list takes over. */
 @media (max-width: 1179px) {
   .smap-graph { display: none; }
+  .smap { padding-top: 20px; padding-bottom: 20px; }
   .smap-list { display: block; }
   .smap-legend { display: none; }
 }

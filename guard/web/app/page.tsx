@@ -5,6 +5,7 @@ import { LocalTime } from './local-time';
 import { Proof } from './proof';
 import { loadRuns } from './run-data';
 import { TARGET } from './site';
+import { TotalsStrip } from './totals';
 import { StatusDot } from './status';
 import { duration, runStatus, shortRef, startedBy, type Trace } from './trace';
 
@@ -98,6 +99,7 @@ export default async function Home() {
           &ldquo;Run a scan on the demo shop&rdquo; runs the whole loop on <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>, a shop with fake data and holes left in on purpose. One scan per 5 minutes.
         </p>
         <Proof live={live} samples={samples} />
+        <TotalsStrip live={live} />
       </section>
 
       <section aria-labelledby="runs-h" id="runs">
