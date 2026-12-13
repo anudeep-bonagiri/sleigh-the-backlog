@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { allowLiteral, redact, redactDeep } from '../attacks/redact.ts';
 import { makeBoard, type Board } from './board.ts';
+import { attackWord, judge } from './check.ts';
 import { config, describeConfig } from './config.ts';
 import { createFixer, DroidUnavailable, fixerBlocker, review, type Fixer } from './droid.ts';
 import { isLive, log } from './effects.ts';
@@ -136,13 +137,13 @@ function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: 
     `- request: ${(last?.attack ?? a).evidence.request}`,
     `- status: ${(last?.attack ?? a).evidence.status}`,
     `- response snippet: ${(last?.attack ?? a).evidence.snippet}`,
-    `- attack still gets in: ${(last?.attack ?? a).succeeded ? 'yes' : 'no'}`,
+    `- attack still gets in: ${!(last?.attack ?? a).applicable ? 'it could not run, see the gaps below' : (last?.attack ?? a).succeeded ? 'yes' : 'no'}`,
     '(The checker masks secret values in snippets as "abcd[redacted]". The app sent the full value.)',
   ];
   if (last) {
     const broken = last.smoke.filter((s) => !s.ok);
     if (broken.length) lines.push('', 'Normal flows your change broke:', ...broken.map((s) => `- ${s.name}: ${s.detail}`));
-    if (last.gaps.length) lines.push('', 'Reviewer gaps:', ...last.gaps.map((g) => `- ${g}`));
+    if (last.gaps.length) lines.push('', 'Gaps to close (from the checker and the reviewer):', ...last.gaps.map((g) => `- ${g}`));
     lines.push('', `Your last diagnosis: ${last.fix.diagnosis}`, `Your last lesson: ${last.fix.lesson}`);
   }
   lines.push(
@@ -208,7 +209,7 @@ function prBody(a: AttackResult, fix: FixResult, rounds: { round: number; after:
     '',
     '### Rounds',
     '',
-    ...rounds.map((r) => `- Round ${r.round}: re-attack ${r.after.succeeded ? 'still got in' : 'blocked'}, flows ${r.smoke.filter((s) => s.ok).length}/${r.smoke.length}, reviewer ${r.verdict}`),
+    ...rounds.map((r) => `- Round ${r.round}: re-attack ${attackWord(r.after)}, flows ${r.smoke.filter((s) => s.ok).length}/${r.smoke.length}, reviewer ${r.verdict}`),
     '',
     `Preview: ${preview ?? 'not found yet (check the Vercel bot comment)'}`,
     '',
@@ -286,13 +287,14 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
         await target.stop();
       }
       if (!after) throw new Error(`attack ${attackId} missing from the suite results`);
-      const held = !after.succeeded && smoke.every((s) => s.ok);
-      log(`fix ${attackId} round ${round}: re-attack ${after.succeeded ? 'STILL GOT IN' : 'blocked'}, smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}`);
-      await record(run, 'reattack', { sha, target: target.where, attack: after, smoke, held }, { attack: attackId, round });
+      // Held: the attack could run and did not get in, and every flow from the scan is still there and ok.
+      const { held, missing, gaps } = judge(after, smoke, smokeNames);
+      log(`fix ${attackId} round ${round}: re-attack ${attackWord(after)}, smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}${missing.length ? `, missing flows: ${missing.join('; ')}` : ''}${held ? '' : ' -> not held'}`);
+      await record(run, 'reattack', { sha, target: target.where, attack: after, smoke, held, missingFlows: missing }, { attack: attackId, round });
 
       // 3. Reviewer (read-only Droid) on the diff and the checker's observations. Skipped when the
       //    re-attack already failed: the plain-code result decides, the reviewer never replaces it.
-      let rev: ReviewResult = { verdict: 'FAIL', gaps: [], text: 'skipped: the re-attack still got in or a flow broke' };
+      let rev: ReviewResult = { verdict: 'FAIL', gaps: [], text: 'skipped: the re-attack did not hold (the attack got in or could not run, or a flow broke or is gone)' };
       if (held) {
         try {
           rev = await review(wt.dir, reviewInput(original, wt, sha, await diffFromBase(wt.dir, wt.base), fix, after, smoke, target.where));
@@ -305,8 +307,12 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
       rounds.push({ round, after, smoke, verdict: held ? rev.verdict : 'skipped' });
 
       if (!held) {
-        await board.reply(task.id, `Round ${round} re-attack on ${sha.slice(0, 7)}: ${after.succeeded ? 'the attack still gets in' : 'the attack is blocked'}; flows ${smoke.filter((s) => s.ok).length}/${smoke.length}.\n\n${attackTable([after])}\n\n${smokeTable(smoke)}`, 'fixer');
-        last = { attack: after, smoke, fix, gaps: [] };
+        await board.reply(
+          task.id,
+          `Round ${round} re-attack on ${sha.slice(0, 7)}: the attack ${attackWord(after)}; flows ${smoke.filter((s) => s.ok).length}/${smoke.length}. Not held.${gaps.length ? `\n\n${gaps.map((g) => `- ${g}`).join('\n')}` : ''}\n\n${attackTable([after])}\n\n${smokeTable(smoke)}`,
+          'fixer',
+        );
+        last = { attack: after, smoke, fix, gaps };
         continue;
       }
       if (rev.verdict === 'BLOCKED' || fix.confidence === 'low') {
