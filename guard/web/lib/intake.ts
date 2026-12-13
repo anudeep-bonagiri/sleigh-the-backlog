@@ -52,23 +52,29 @@ async function recordIntake(run: string, req: ScanRequest) {
   await put(pathname, body, { access: 'public', addRandomSuffix: false, contentType: 'application/json', token: process.env.BLOB_READ_WRITE_TOKEN });
 }
 
-// One "Scan now" per 5 minutes across all instances: a marker blob per try, newest checked with list().
+// One "Scan now" per 5-minute window across all instances. The window number is the marker's name, and
+// Blob refuses a second write to a name that exists, so the one write is both the check and the claim:
+// of any number of clicks that arrive together, one write lands. No list() first.
 // Without a Blob token (dev, dry-run) it falls back to this instance's memory.
-let lastTryLocal = 0;
+let lastSlotLocal = -1;
 export async function tryAllowed(windowMs = 5 * 60_000): Promise<{ ok: boolean; retryInSec: number }> {
   const now = Date.now();
-  let last = lastTryLocal;
+  const slot = Math.floor(now / windowMs);
+  const wait = { ok: false, retryInSec: Math.max(1, Math.ceil(((slot + 1) * windowMs - now) / 1000)) };
+  if (slot === lastSlotLocal) return wait;
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (token && !dryRun()) {
-    const { list } = await import('@vercel/blob');
-    const { blobs } = await list({ prefix: 'try/', limit: 1000, token });
-    for (const b of blobs) last = Math.max(last, new Date(b.uploadedAt).getTime());
-  }
-  if (now - last < windowMs) return { ok: false, retryInSec: Math.ceil((windowMs - (now - last)) / 1000) };
-  lastTryLocal = now;
-  if (token && !dryRun()) {
     const { put } = await import('@vercel/blob');
-    await put(`try/${now}.json`, '{}', { access: 'public', addRandomSuffix: false, contentType: 'application/json', token });
+    try {
+      await put(`try/${slot}.json`, '{}', { access: 'public', addRandomSuffix: false, allowOverwrite: false, contentType: 'application/json', token });
+    } catch (e) {
+      // "This blob already exists": another click took this window. Any other failure also means
+      // this click did not claim the window, so it queues no scan.
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!/already exists/i.test(msg)) console.error(`[try] marker write failed, answering "wait": ${msg}`);
+      return wait;
+    }
   }
+  lastSlotLocal = slot;
   return { ok: true, retryInSec: 0 };
 }

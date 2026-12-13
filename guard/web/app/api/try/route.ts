@@ -1,4 +1,4 @@
-// "Scan now" for judges: the same scan task as a deploy, at most one per 5 minutes.
+// "Scan now" for judges: the same scan task as a deploy, at most one per 5-minute window.
 import { createScanTask, tryAllowed } from '@/lib/intake';
 
 export const dynamic = 'force-dynamic';

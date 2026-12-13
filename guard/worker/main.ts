@@ -8,7 +8,7 @@ import { makeBoard, type Board } from './board.ts';
 import { config, describeConfig } from './config.ts';
 import { createFixer, DroidUnavailable, fixerBlocker, review, type Fixer } from './droid.ts';
 import { isLive, log } from './effects.ts';
-import { commit, diffFromBase, ensureWorktree, openDraftPr, push, stagedDiff, waitForPreview, type Worktree } from './git.ts';
+import { commit, diffFromBase, ensureWorktree, openDraftPr, openGuardPrs, push, stagedDiff, waitForPreview, type GuardPr, type Worktree } from './git.ts';
 import { newRunId, record } from './runs.ts';
 import { bootForCheck, bootForScan } from './sandbox.ts';
 import type { AttackResult, AttackSuite, BoardTask, FixResult, ReviewResult, SmokeResult } from './types.ts';
@@ -77,18 +77,44 @@ async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
     'scanner',
   );
 
+  // An attack that already has an open PR from the factory gets no second fix task. If the list
+  // cannot be read, file the tasks as before: a duplicate PR is better than an unfixed hole.
+  let existing = new Map<string, GuardPr>();
+  if (open.length) {
+    existing = await openGuardPrs().catch((e: Error) => {
+      log(`scan ${run}: could not list open PRs, filing fix tasks without the duplicate check: ${e.message}`);
+      return new Map<string, GuardPr>();
+    });
+  }
   const fixIds: string[] = [];
+  const already: { line: string; url: string }[] = [];
   for (const a of open) {
+    const pr = existing.get(a.id);
+    if (pr) {
+      const line = `${a.id} already has ${pr.draft ? 'draft PR' : 'open PR'} #${pr.number}`;
+      log(`scan ${run}: ${line}, no new fix task`);
+      already.push({ line, url: pr.url });
+      await record(run, 'blocked', { reason: `${line}. No new fix task.`, existingPr: pr.url, skipped: true }, { attack: a.id });
+      continue;
+    }
     const title = `Fix ${a.id}: ${a.title}`;
     const body = [`run=${run} attack=${a.id} ref=${ref}`, `${EVIDENCE_MARK}${JSON.stringify(a)}`, `${SMOKE_MARK}${JSON.stringify(smoke.map((s) => s.name))}`].join('\n');
     const id = await board.createTask(title, body, { step: 'fix', attack: a.id, run, ref, ...(task.labels.branch ? { branch: task.labels.branch } : {}) }, 'scanner', `${run}-${a.id}`);
     fixIds.push(id);
     await record(run, 'fix_queued', { task: id, title, evidence: a.evidence }, { attack: a.id });
   }
+  if (already.length) {
+    await board.reply(
+      task.id,
+      `${already.map((x) => (x.url ? `${x.line}: ${x.url}` : x.line)).join('\n')}\n\nNo new fix task for ${already.length === 1 ? 'it' : 'these'}. Merge or close the pull request, then scan again.`,
+      'scanner',
+    );
+  }
+  const queued = [fixIds.length ? `Fix tasks ${fixIds.join(', ')}.` : '', ...already.map((x) => `${x.line}.`)].filter(Boolean).join(' ');
   await board.complete(
     task.id,
     open.length
-      ? `${open.length} of ${applicable} attacks got in (${open.map((a) => a.id).join(', ')}). Fix tasks ${fixIds.join(', ')}. Smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}.`
+      ? `${open.length} of ${applicable} attacks got in (${open.map((a) => a.id).join(', ')}). ${queued} Smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}.`
       : `0 of ${applicable} attacks got in. Smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}.`,
     'scanner',
   );

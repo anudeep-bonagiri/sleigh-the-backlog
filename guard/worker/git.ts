@@ -71,6 +71,31 @@ export async function push(wt: Worktree): Promise<void> {
   }, undefined);
 }
 
+export interface GuardPr {
+  number: number;
+  url: string;
+  draft: boolean;
+}
+
+// `gh pr list --json number,title,url,isDraft` rows -> the factory's PRs by attack id. Their titles
+// start with "[guard] <id>:". gh lists newest first, so the newest PR per attack wins.
+export function guardPrsByAttack(rows: { number?: number; title?: string; url?: string; isDraft?: boolean }[]): Map<string, GuardPr> {
+  const found = new Map<string, GuardPr>();
+  for (const r of rows) {
+    const m = /^\[guard\] ([A-Za-z0-9]+):/.exec(String(r.title ?? ''));
+    if (m && !found.has(m[1])) found.set(m[1], { number: Number(r.number), url: String(r.url ?? ''), draft: Boolean(r.isDraft) });
+  }
+  return found;
+}
+
+// Open pull requests the factory already made in ELF_REPO. One gh call per scan. Dry: none.
+export async function openGuardPrs(): Promise<Map<string, GuardPr>> {
+  const args = ['pr', 'list', '--repo', config.elfRepo || '<ELF_REPO>', '--state', 'open', '--limit', '200', '--json', 'number,title,url,isDraft'];
+  return effect('gh', `gh ${args.join(' ')}   # open PRs titled "[guard] <id>: ..."`, async () => {
+    return guardPrsByAttack(JSON.parse(await execOk('gh', args, { timeoutMs: 60_000 })));
+  }, new Map<string, GuardPr>());
+}
+
 export async function openDraftPr(wt: Worktree, title: string, body: string): Promise<string> {
   const bodyFile = join(tmpdir(), `guard-pr-${Date.now()}.md`);
   writeFileSync(bodyFile, body);
