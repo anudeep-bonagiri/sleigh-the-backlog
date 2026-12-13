@@ -6,8 +6,8 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { makeBoard, type Board } from './board.ts';
 import { config, describeConfig } from './config.ts';
-import { createFixer, DroidUnavailable, review, type Fixer } from './droid.ts';
-import { log } from './effects.ts';
+import { createFixer, DroidUnavailable, fixerBlocker, review, type Fixer } from './droid.ts';
+import { isLive, log } from './effects.ts';
 import { commit, diffFromBase, ensureWorktree, openDraftPr, push, stagedDiff, waitForPreview, type Worktree } from './git.ts';
 import { newRunId, record } from './runs.ts';
 import { bootForCheck, bootForScan } from './sandbox.ts';
@@ -65,11 +65,15 @@ async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
   const open = attacks.filter((a) => a.applicable && a.succeeded);
   const applicable = attacks.filter((a) => a.applicable).length;
   log(`scan ${run}: ${open.length} of ${applicable} attacks got in; smoke ${smoke.filter((s) => s.ok).length}/${smoke.length}`);
-  await record(run, 'scan', { status: 'done', ref, target: target.where, attacks, smoke });
+  await record(run, 'scan', { status: 'done', ref, target: target.where, sandbox: target.id ?? null, boot: target.timings ?? null, attacks, smoke });
 
+  const t = target.timings;
+  const where = target.where === 'sandbox'
+    ? `a fresh Vercel Sandbox (${target.id}), booted in ${t?.total}s: create ${t?.create}s, npm ci ${t?.install}s, build ${t?.build}s, start ${t?.start}s`
+    : target.where;
   await board.reply(
     task.id,
-    `Scan of ${ref} (${target.where}): ${open.length} of ${applicable} attacks got in.\n\n${attackTable(attacks)}\n\nNormal flows:\n\n${smokeTable(smoke)}`,
+    `Scan of elf-orders@${ref} in ${where}: ${open.length} of ${applicable} attacks got in. Run ${run}.\n\n${attackTable(attacks)}\n\nNormal flows:\n\n${smokeTable(smoke)}`,
     'scanner',
   );
 
@@ -294,8 +298,8 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
 // ---------- loop ----------
 async function main() {
   log(`guard worker: ${describeConfig()}`);
-  if (config.dryRun && !config.localTarget) {
-    console.error('GUARD_DRY_RUN=1 needs GUARD_LOCAL_TARGET (e.g. http://localhost:3000): a dry run has no Sandbox to attack.');
+  if (!isLive('sandbox') && !config.localTarget) {
+    console.error('Sandbox is dry (GUARD_DRY_RUN=1, or GUARD_LIVE without sandbox): set GUARD_LOCAL_TARGET (e.g. http://localhost:3000) so the scan has something to attack.');
     process.exit(2);
   }
   const suite = await loadSuite();
@@ -303,10 +307,19 @@ async function main() {
     labels: { step: 'scan', run: newRunId(), ref: config.elfBaseRef, source: 'dry-run', deployed: String(Date.now()) },
     text: `Scan elf-orders@${config.elfBaseRef} (dry-run seed)`,
   });
-  const wait = config.dryRun ? '0s' : config.claimWait;
+  const boardLive = isLive('board');
+  const wait = boardLive ? config.claimWait : '0s';
+  let lastBlocker: string | null = null;
   for (;;) {
     let worked = false;
     for (const [step, role] of [['fix', 'fixer'], ['scan', 'scanner']] as const) {
+      if (step === 'fix') {
+        // Not claimed at all while the fixer cannot run: the fix tasks stay ready for when it can.
+        const blocker = fixerBlocker();
+        if (blocker !== lastBlocker) log(blocker ? `fixer: ${blocker}. Fix tasks are left open on the Board; not claiming them.` : 'fixer: ready, claiming fix tasks');
+        lastBlocker = blocker;
+        if (blocker) continue;
+      }
       const task = await board.claimNext(step, role, wait).catch((e: Error) => { log(`claim ${step}: ${e.message}`); return null; });
       if (!task) continue;
       worked = true;
@@ -319,7 +332,7 @@ async function main() {
         await board.fail(task.id, `worker error: ${msg}`, role).catch((err: Error) => log(`fail ${task.id}: ${err.message}`));
       }
     }
-    if (!worked && (config.dryRun || config.once)) break;
+    if (!worked && (!boardLive || config.once)) break;
   }
   log('queue empty, exiting');
 }

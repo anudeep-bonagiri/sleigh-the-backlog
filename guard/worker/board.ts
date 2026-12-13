@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from './config.ts';
-import { log, showArgv } from './effects.ts';
+import { isLive, log, showArgv } from './effects.ts';
 import { exec } from './exec.ts';
 import type { BoardTask } from './types.ts';
 
@@ -57,8 +57,14 @@ export const argv = {
   fail: (id: string, reason: string, as: Role) => ['board', 'tasks', 'fail', id, inline(reason), '--json', '--as', as],
 };
 
-// GUESS: the JSON shape of `tasks claim --json` and `tasks create --json` is not documented in the skill.
-// Accept the likely spellings: { id }, { task: { id } }, { message: { id } }, labels as object, array or k=v.
+// JSON shapes, seen live with Vercel CLI 69.1.0 on Dec 13:
+//   tasks create --json  -> { task: { id: "msg_..._1", thread, channel, text, labels: { k: v, "board.task": state }, task: { state, owner, claim, ... } }, outcome: "created" }
+//   tasks <ch> --json    -> { tasks: [{ message: { id, text, labels, task: {...} }, replies, last }], cursor }
+//   tasks claim --json   -> { task: <the same message object as create's task>, claim: <the lease> }
+//   a failed call exits 1 with one JSON document on stderr: { reason: "nothing_ready" | "timeout" | ..., next }
+// claim --ready takes a plain channel name (factory-security); it only takes tasks whose owner is the CLI
+// user unless --from names another owner (GUARD_CLAIM_FROM, e.g. guard-web's vercel:project:<id>:production).
+// The parser still accepts the other likely spellings: { id }, { message: { id } }, labels as array or k=v.
 function pick(o: any, ...keys: string[]): any {
   for (const k of keys) {
     const v = k.split('.').reduce((a, p) => (a == null ? a : a[p]), o);
@@ -89,10 +95,19 @@ export function parseTask(json: any): BoardTask {
   };
 }
 
+// "20s" / "10m" / "1h" -> ms, for the exec timeout around a claim's --wait.
+function durationMs(d: string): number {
+  const m = /^(\d+)(ms|s|m|h)?$/.exec(d.trim());
+  if (!m) return 0;
+  return Number(m[1]) * ({ ms: 1, s: 1000, m: 60_000, h: 3_600_000 } as const)[(m[2] ?? 's') as 'ms' | 's' | 'm' | 'h'];
+}
+
 class CliBoard implements Board {
-  private async run(args: string[], input?: string): Promise<{ ok: boolean; json: any; reason?: string; raw: string }> {
+  private sawClaim = false;
+  // The CLI can take ~30 s a call on a slow network; a hung call is killed after timeoutMs.
+  private async run(args: string[], input?: string, timeoutMs = 180_000): Promise<{ ok: boolean; json: any; reason?: string; raw: string }> {
     log(`RUN board   vercel ${showArgv(args)}`);
-    const r = await exec('vercel', args, { input });
+    const r = await exec('vercel', args, { input, timeoutMs });
     const raw = (r.code === 0 ? r.stdout : r.stderr).trim();
     let json: any = undefined;
     try { json = raw ? JSON.parse(raw) : undefined; } catch { /* text output */ }
@@ -104,10 +119,14 @@ class CliBoard implements Board {
     return r.json;
   }
   async claimNext(step: Step, as: Role, wait: string) {
-    const r = await this.run(argv.claim(step, as, wait));
+    const r = await this.run(argv.claim(step, as, wait), undefined, durationMs(wait) + 180_000);
     if (!r.ok) {
       if (r.reason === 'nothing_ready' || r.reason === 'timeout') return null;
-      throw new Error(`claim failed: ${r.reason ?? r.raw.slice(0, 400)}`);
+      throw new Error(`claim failed: ${r.reason ?? (r.raw.slice(0, 400) || 'no output (killed after the exec timeout?)')}`);
+    }
+    if (!this.sawClaim) {
+      this.sawClaim = true;
+      log(`board claim --json keys: ${Object.keys(r.json ?? {}).join(', ')}`);
     }
     return parseTask(r.json);
   }
@@ -159,5 +178,5 @@ class DryBoard implements Board {
 }
 
 export function makeBoard(seed: { labels: Record<string, string>; text: string }): Board {
-  return config.dryRun ? new DryBoard(seed) : new CliBoard();
+  return isLive('board') ? new CliBoard() : new DryBoard(seed);
 }

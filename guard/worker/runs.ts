@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { config, GUARD_DIR } from './config.ts';
-import { effect, log } from './effects.ts';
+import { effect, liveKinds, log } from './effects.ts';
 import type { RunEvent, RunEventKind } from './types.ts';
 
 export const LOCAL_RUNS_DIR = join(GUARD_DIR, 'worker', '.runs');
@@ -24,7 +24,7 @@ export async function record(
 ): Promise<void> {
   const now = Date.now();
   const seq = `${String(now).padStart(13, '0')}-${String(++counter).padStart(4, '0')}`;
-  const ev: RunEvent = { run, seq: now, at: new Date(now).toISOString(), kind, ...extra, data: { ...data, droid: config.fakeDroid ? 'fake' : 'sdk', dryRun: config.dryRun } };
+  const ev: RunEvent = { run, seq: now, at: new Date(now).toISOString(), kind, ...extra, data: { ...data, droid: config.fakeDroid ? 'fake' : 'sdk', dryRun: !liveKinds().includes('board'), live: liveKinds().join(',') } };
   const pathname = `runs/${run}/${seq}.json`;
   const body = JSON.stringify(ev, null, 2);
 

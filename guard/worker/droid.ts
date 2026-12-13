@@ -13,8 +13,8 @@ import {
   OutputFormatType,
   type DroidSession,
 } from '@factory/droid-sdk/node';
-import { config } from './config.ts';
-import { log } from './effects.ts';
+import { config, reloadFactoryKey } from './config.ts';
+import { isLive, log } from './effects.ts';
 import type { FixResult, ReviewResult, Verdict } from './types.ts';
 
 export class DroidUnavailable extends Error {}
@@ -70,6 +70,15 @@ const REVIEW_SCHEMA = {
   required: ['verdict', 'checks', 'next_actions', 'recommendation'],
   additionalProperties: false,
 };
+
+// Why the fixer cannot take fix tasks right now, or null when it can. The loop checks this before it
+// claims, so a missing key leaves the fix tasks open on the Board instead of blocking or failing them.
+export function fixerBlocker(): string | null {
+  if (config.fakeDroid) return null;
+  if (!reloadFactoryKey()) return 'waiting for FACTORY_API_KEY (add it to guard/.env.local)';
+  if (!isLive('droid')) return 'Droid is off (GUARD_LIVE does not list droid)';
+  return null;
+}
 
 let configured = false;
 function ensureDroid() {

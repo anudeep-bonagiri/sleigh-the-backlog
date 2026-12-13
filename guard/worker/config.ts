@@ -1,7 +1,8 @@
 // Config from guard/.env.local (gitignored), then the process environment.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const GUARD_DIR = resolve(here, '..');
@@ -13,6 +14,12 @@ const env = (k: string, d = '') => (process.env[k] ?? d).trim();
 export const config = {
   // The one switch. Anything but an explicit "0" stays dry: no Board writes, git push, gh, Blob, Sandbox.
   dryRun: env('GUARD_DRY_RUN', '1') !== '0',
+  // Finer switch, wins over GUARD_DRY_RUN when set: a comma list of the effects that run for real
+  // (board, blob, sandbox, git, gh, droid, or all). Everything not listed stays dry.
+  // e.g. GUARD_LIVE=board,blob,sandbox scans for real while push, PRs and Droid stay off.
+  live: env('GUARD_LIVE') ? new Set(env('GUARD_LIVE').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) : null,
+  // Sandbox size (2048 MB of memory per vCPU; Pro allows up to 8).
+  sandboxVcpus: Number(env('GUARD_SANDBOX_VCPUS', '4')),
   // Skip Sandbox for the scan and attack this server instead (e.g. http://localhost:3000).
   localTarget: env('GUARD_LOCAL_TARGET'),
   // With a local target: boot each fix worktree locally (npm ci, build, start) for the re-attack.
@@ -40,9 +47,18 @@ export const config = {
   profiles: { scanner: 'scanner', fixer: 'fixer', reviewer: 'reviewer' } as const,
 };
 
+// A running worker picks up FACTORY_API_KEY once it is added to guard/.env.local, without a restart.
+export function reloadFactoryKey(): string {
+  if (!config.factoryApiKey && existsSync(envFile)) {
+    const v = (parseEnv(readFileSync(envFile, 'utf8')).FACTORY_API_KEY ?? '').trim();
+    if (v) config.factoryApiKey = v;
+  }
+  return config.factoryApiKey;
+}
+
 export function describeConfig(): string {
   return [
-    `dryRun=${config.dryRun}`,
+    config.live ? `live=${[...config.live].join(',') || '-'}` : `dryRun=${config.dryRun}`,
     `localTarget=${config.localTarget || '-'}`,
     `localBoot=${config.localBoot}`,
     `fakeDroid=${config.fakeDroid}`,

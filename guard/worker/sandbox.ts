@@ -5,13 +5,17 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { config } from './config.ts';
-import { effect, log } from './effects.ts';
+import { effect, isLive, log } from './effects.ts';
 import { execOk } from './exec.ts';
 
 export interface Target {
   url: string;
   where: 'sandbox' | 'local-target' | 'local-boot' | 'dry';
+  // Sandbox name and seconds per boot phase (create, install, build, start, total), when booted.
+  id?: string;
+  timings?: Record<string, number>;
   stop(): Promise<void>;
 }
 
@@ -31,35 +35,70 @@ async function waitFor200(url: string, timeoutMs: number): Promise<void> {
   throw new Error(`${url} never returned 200 within ${timeoutMs / 1000}s (last: ${last})`);
 }
 
-// Vercel Sandbox from a git ref. Auth comes from `vercel link` + `vercel env pull` in guard/ (OIDC token
-// in .env.local), the GitHub token from `gh auth token` for a private repo.
+const secs = (ms: number) => Math.round(ms / 100) / 10;
+
+// Vercel Sandbox (@vercel/sandbox 5.x) from a git ref. Auth: VERCEL_OIDC_TOKEN from `vercel env pull` in
+// guard/ (loaded by config.ts). The private repo is cloned with `gh auth token` as the password. Commands
+// start in the home directory (/vercel) and the clone lands in a folder named after the repo
+// (/vercel/elf-orders), so every command runs with that cwd.
 async function bootSandbox(ref: string): Promise<Target> {
   if (!config.elfRepo) throw new Error('ELF_REPO is not set (owner/name of the elf-orders GitHub repo)');
   const repoUrl = `https://github.com/${config.elfRepo}.git`;
+  const appDir = config.elfRepo.split('/').pop()!;
   return effect<Target>(
     'sandbox',
-    `Sandbox.create({ source: git ${repoUrl} revision=${ref} depth=1, ports: [3000], timeout: 15m, persistent: false }) -> npm ci -> npm run build -> npm start -p 3000 (detached) -> poll until 200 -> domain(3000)`,
+    `Sandbox.create({ source: git ${repoUrl} revision=${ref} depth=1, vcpus: ${config.sandboxVcpus}, ports: [3000], persistent: false }) -> npm ci -> npm run build -> npm start -p 3000 (detached) -> poll until 200 -> domain(3000)`,
     async () => {
       const { Sandbox } = await import('@vercel/sandbox');
-      const token = (await execOk('gh', ['auth', 'token'])).trim();
+      const token = (await execOk('gh', ['auth', 'token'], { timeoutMs: 30_000 })).trim();
+      const timings: Record<string, number> = {};
+      const t0 = Date.now();
+      let mark = t0;
+      const lap = (name: string) => {
+        const now = Date.now();
+        timings[name] = secs(now - mark);
+        mark = now;
+      };
       const sandbox = await Sandbox.create({
         source: { type: 'git', url: repoUrl, username: 'x-access-token', password: token, revision: ref, depth: 1 },
+        resources: { vcpus: config.sandboxVcpus },
         ports: [3000],
-        timeout: 15 * 60 * 1000,
+        timeout: 20 * 60_000,
         persistent: false,
+        env: { NEXT_TELEMETRY_DISABLED: '1' },
+        tags: { app: 'elf-orders', role: 'guard-scan' },
       });
-      const stop = async () => { await sandbox.stop().catch((e: Error) => log(`sandbox stop: ${e.message}`)); };
+      lap('create');
+      log(`sandbox ${sandbox.name} created in ${timings.create}s`);
+      let stopped = false;
+      const stop = async () => {
+        if (stopped) return;
+        stopped = true;
+        const t = Date.now();
+        await sandbox.stop().then(
+          () => log(`sandbox ${sandbox.name} stopped (${secs(Date.now() - t)}s)`),
+          (e: Error) => log(`sandbox ${sandbox.name} stop failed: ${e.message}`),
+        );
+      };
       try {
-        for (const [cmd, args] of [['npm', ['ci']], ['npm', ['run', 'build']]] as const) {
-          const r = await sandbox.runCommand(cmd, [...args]);
-          if (r.exitCode !== 0) throw new Error(`sandbox ${cmd} ${args.join(' ')} exited ${r.exitCode}: ${(await r.stderr()).slice(-600)}`);
-          log(`sandbox ${cmd} ${args.join(' ')} ok`);
-        }
-        await sandbox.runCommand({ cmd: 'npm', args: ['start', '--', '-p', '3000'], detached: true });
+        const step = async (label: string, cmd: string, args: string[], timeoutMs: number) => {
+          const r = await sandbox.runCommand({ cmd, args, cwd: appDir, timeoutMs });
+          if (r.exitCode !== 0) {
+            const out = await r.output('both').catch(() => '');
+            throw new Error(`sandbox ${cmd} ${args.join(' ')} exited ${r.exitCode}: ${out.slice(-800)}`);
+          }
+          lap(label);
+          log(`sandbox ${cmd} ${args.join(' ')} ok in ${timings[label]}s`);
+        };
+        await step('install', 'npm', ['ci', '--no-audit', '--no-fund'], 8 * 60_000);
+        await step('build', 'npm', ['run', 'build'], 8 * 60_000);
+        await sandbox.runCommand({ cmd: 'npm', args: ['start', '--', '-p', '3000'], cwd: appDir, detached: true });
         const url = sandbox.domain(3000);
         await waitFor200(url, 120_000);
-        log(`sandbox up at ${url}`);
-        return { url, where: 'sandbox', stop };
+        lap('start');
+        timings.total = secs(Date.now() - t0);
+        log(`sandbox up at ${url} (create ${timings.create}s, install ${timings.install}s, build ${timings.build}s, start ${timings.start}s, total ${timings.total}s)`);
+        return { url, where: 'sandbox', id: sandbox.name, timings, stop };
       } catch (e) {
         await stop();
         throw e;
@@ -107,10 +146,35 @@ export async function bootForScan(ref: string): Promise<Target> {
 
 // The re-attack boots the fix branch: in a Sandbox from the pushed branch, or locally from the worktree.
 export async function bootForCheck(branch: string, worktree: string): Promise<Target> {
+  if (isLive('sandbox') && !isLive('git')) {
+    log(`check target: git is dry, so ${branch} is not pushed and a Sandbox cannot clone it; booting the worktree locally`);
+    return bootLocal(worktree);
+  }
   if (config.localTarget) {
     if (config.localBoot) return bootLocal(worktree);
     log(`check target: GUARD_LOCAL_TARGET ${config.localTarget} (GUARD_LOCAL_BOOT=0: the fix is NOT deployed there)`);
     return { url: config.localTarget, where: 'local-target', stop: async () => {} };
   }
   return bootSandbox(branch);
+}
+
+// Standalone check: `npx tsx sandbox.ts [ref]` boots the ref (Sandbox when GUARD_LIVE has sandbox or
+// GUARD_DRY_RUN=0, else GUARD_LOCAL_TARGET), runs the attack and smoke suites, prints the summary and
+// timings, and always stops the Sandbox.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const ref = process.argv[2] || config.elfBaseRef;
+  const suite = await import(pathToFileURL(config.attacksModule).href);
+  const target = await bootForScan(ref);
+  try {
+    if (target.where === 'dry') throw new Error('sandbox is dry: set GUARD_LIVE=sandbox (or GUARD_DRY_RUN=0) or GUARD_LOCAL_TARGET');
+    const attacks = await suite.runAttacks(target.url);
+    const smoke = await suite.runSmoke(target.url);
+    for (const a of attacks) log(`${a.id} ${!a.applicable ? 'n/a' : a.succeeded ? 'GOT IN' : 'blocked'} ${a.evidence.status} ${a.evidence.request}`);
+    for (const f of smoke) log(`smoke ${f.ok ? 'ok  ' : 'FAIL'} ${f.name}: ${f.detail}`);
+    const app = attacks.filter((a: any) => a.applicable);
+    log(`Summary: ${app.filter((a: any) => a.succeeded).length} of ${app.length} applicable attacks got in; smoke ${smoke.filter((f: any) => f.ok).length} of ${smoke.length} ok. Target ${target.url} (${target.where}${target.id ? ` ${target.id}` : ''})`);
+    if (target.timings) log(`timings ${JSON.stringify(target.timings)}`);
+  } finally {
+    await target.stop();
+  }
 }

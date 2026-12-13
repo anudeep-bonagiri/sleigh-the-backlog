@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from './config.ts';
-import { effect, log } from './effects.ts';
+import { effect, isLive, log } from './effects.ts';
 import { exec, execOk } from './exec.ts';
 
 const git = (cwd: string, args: string[]) => execOk('git', args, { cwd });
@@ -24,7 +24,7 @@ export async function ensureWorktree(run: string, attack: string, ref: string): 
   const dir = join(config.worktreeRoot, `${run}-${attack}`.toLowerCase());
   const hasOrigin = (await exec('git', ['remote', 'get-url', 'origin'], { cwd: repo })).code === 0;
   let base = ref;
-  if (hasOrigin && !config.dryRun) {
+  if (hasOrigin && isLive('git')) {
     await git(repo, ['fetch', 'origin', ref]); // a read; push is the gated side effect
     base = `origin/${ref}`;
   }
