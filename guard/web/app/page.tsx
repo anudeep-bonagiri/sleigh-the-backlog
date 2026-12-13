@@ -114,6 +114,9 @@ export default async function Home() {
 
       <section aria-labelledby="how-h" id="how">
         <h2 id="how-h">How it works</h2>
+        <p className="muted small">
+          <Link href="/tour">Walk through a run in 3D</Link>, room by room.
+        </p>
         <ol className="how">
           {HOW.map((s, i) => (
             <li key={s.title}>
