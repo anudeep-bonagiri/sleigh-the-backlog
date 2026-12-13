@@ -169,7 +169,7 @@ function prNode(f: Finding): PrNode {
   const ship = f.ship;
   if (ship?.pr) {
     const num = /\/pull\/(\d+)/.exec(ship.pr)?.[1];
-    if (!ship.real) return { real: false, status: { tone: 'green', text: 'Stand-in pull request' }, note: 'nothing was opened' };
+    if (!ship.real) return { real: false, status: { tone: 'green', text: 'Stand-in' }, note: 'pull request, nothing was opened' };
     return { num, href: ship.pr, real: true, note: 'draft pull request' };
   }
   if (ship) return { real: false, status: { tone: 'green', text: 'Task completed' }, note: 'no pull request link recorded' };

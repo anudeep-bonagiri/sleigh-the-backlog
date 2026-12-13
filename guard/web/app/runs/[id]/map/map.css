@@ -52,13 +52,13 @@
 .smap-edge.e-off { stroke: var(--line-strong); stroke-dasharray: 4 4; }
 
 /* ---------- what a box holds ---------- */
-.smap-route { font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.smap-route { font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-wrap: break-word; }
 .smap-risk { font-size: 13.5px; }
 .smap-check { font-family: var(--mono); font-size: 13px; font-weight: 600; }
 .smap-strong { font-weight: 600; }
 .smap-sub { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .smap-lead { color: var(--ink); }
-.smap-mono { font-family: var(--mono); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.smap-mono { font-family: var(--mono); font-size: 11.5px; line-height: 1.45; overflow-wrap: break-word; }
 .smap-mono .standin { color: var(--muted); }
 .smap-wait { color: var(--muted); font-size: 13px; }
 .smap-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -95,6 +95,7 @@
 .smap-step::after { content: ""; position: absolute; left: 4.5px; top: 15px; bottom: 1px; width: 2px; background: var(--tone); }
 .smap-step.is-last::after { display: none; }
 .smap-step.is-off::before { border-color: var(--line-strong); border-style: dashed; }
+.smap-step.is-off::after,
 .smap-step:has(+ .smap-step.is-off)::after { background: none; border-left: 2px dashed var(--line-strong); width: 0; }
 .smap-step-k { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
 .smap-step-v { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
@@ -112,7 +113,8 @@
 .smap-task code, .smap-task .id { font-size: 12.5px; }
 .smap-foot { margin-top: 10px; }
 
-@media (max-width: 1023px) {
+/* Below 1180 the seven columns get too narrow to read: the list takes over. */
+@media (max-width: 1179px) {
   .smap-graph { display: none; }
   .smap-list { display: block; }
   .smap-legend { display: none; }

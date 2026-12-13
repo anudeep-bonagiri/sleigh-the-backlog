@@ -104,7 +104,7 @@ export function Graph({ rows, live }: { rows: MapRow[]; live: boolean }) {
   const L = layout(rows);
   const pad = 8;
   return (
-    <div className="smap-graph" aria-hidden="false">
+    <div className="smap-graph">
       <div className="smap-heads" aria-hidden="true">
         {COLUMNS.map((c, i) => (
           <span key={c} style={{ left: `${COL_X[i]}%`, width: `${COL_W[i]}%` }}>{c}</span>
