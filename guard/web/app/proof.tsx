@@ -1,8 +1,9 @@
 // The first thing on the home page: one real finding, the request that got in before the fix and the
-// same request after it. lib/proof.ts picks which one.
+// same request after it, drawn as a finding card like the ones on a run page. lib/proof.ts picks which one.
 import Link from 'next/link';
 import { pickProof, type Part, type Request, type Side } from '@/lib/proof';
 import { LocalTime } from './local-time';
+import { CheckChips, StatusDot } from './status';
 import type { Trace } from './trace';
 
 function Body({ parts }: { parts: Part[] }) {
@@ -17,17 +18,20 @@ function Body({ parts }: { parts: Part[] }) {
 function Req({ r }: { r: Request }) {
   return (
     <>
-      <code>{r.code}</code>
-      {r.note ? `, ${r.note}` : ''}
+      <code className="req-code">{r.code}</code>
+      {r.note ? <span className="muted">, {r.note}</span> : null}
     </>
   );
 }
 
-function Row({ name, side, cls }: { name: string; side: Side; cls: string }) {
+function Row({ name, side, before }: { name: string; side: Side; before: boolean }) {
   return (
-    <div className={`proof-row ${cls}`}>
+    <div className={`proof-row${before ? ' before' : ''}`}>
       <span className="proof-when">{name}</span>
-      <code className="proof-status">{side.status ?? ''}</code>
+      <span className="proof-status">
+        {side.status ? <code className="res-code">{side.status}</code> : null}
+        {before ? <span className="badge got-in">Got in</span> : <span className="badge blocked">Blocked</span>}
+      </span>
       <div className="proof-out">
         {side.request ? (
           <p className="proof-alt">
@@ -44,34 +48,39 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
   const p = pickProof(live, samples);
   if (!p) return null;
   const run = `/runs/${p.runId}`;
-  const fixer = p.standIn ? 'A stand-in script' : 'A Factory Droid';
+  const fixer = p.standIn ? 'A stand-in script (not a Factory Droid)' : 'The fixer agent (a Factory Droid with edit-only tools)';
   const copy = p.sandbox ? 'a fresh copy in a Vercel Sandbox' : 'a fresh local copy';
   return (
-    <section className="proof" aria-labelledby="proof-h">
-      <div className="proof-head">
-        <h2 id="proof-h" className="proof-title">{p.title}</h2>
+    <section className="card proof" aria-labelledby="proof-h">
+      <div className="proof-top">
         <p className="proof-src">
-          <Link href={run}>{p.sample ? 'Sample from a dry run' : <>Live run, <LocalTime ms={p.startMs} /></>}</Link>
-          <span className="proof-run">{p.headline}</span>
+          <Link href={run}>{p.sample ? 'Sample from a dry run' : <>From a live run, <LocalTime ms={p.startMs} /></>}</Link>
+          <span className="muted"> &middot; {p.headline}</span>
+        </p>
+        <h2 id="proof-h" className="finding-title">{p.title}</h2>
+        <div className="chips">
+          <CheckChips id={p.attack} />
+          <StatusDot s={p.fixed ? { tone: 'green', word: 'Fixed' } : { tone: 'blue', word: p.status }} />
+        </div>
+        <p className="finding-req">
+          <span className="k">Request</span> <Req r={p.request} />
         </p>
       </div>
-      <p className="proof-req">
-        The request: <Req r={p.request} />
-      </p>
-      <Row name="Before the fix" side={p.before} cls="before" />
-      <Row name="After the fix" side={p.after} cls="after" />
-      <p className="proof-foot">
-        {fixer} wrote the fix{p.round ? ` in round ${p.round}` : ''}. The same request went to {copy} and did not get in
-        {p.flows.total ? `, and ${p.flows.ok} of ${p.flows.total} normal flows still pass` : ''}.
-        {p.verdict ? ` ${p.standIn ? 'A stand-in reviewer' : 'A read-only reviewer Droid'} said ${p.verdict}.` : ''}
-        {p.fixed ? '' : ` Status: ${p.status}.`}{' '}
-        {p.pr ? (
-          <>
-            <a target="_blank" rel="noopener noreferrer" href={p.pr}>Draft pull request</a>.{' '}
-          </>
-        ) : null}
-        <Link href={`${run}#task-${p.attack}`}>Every step, with its Board task</Link>
-      </p>
+      <Row name="Before the fix" side={p.before} before />
+      <Row name="After the fix" side={p.after} before={false} />
+      <div className="proof-foot">
+        <p className="small">
+          {fixer} wrote the fix{p.round ? ` in round ${p.round}` : ''}. The same request went to {copy} and did not get in
+          {p.flows.total ? `, and ${p.flows.ok} of ${p.flows.total} normal flows still pass` : ''}.
+          {p.verdict ? ` ${p.standIn ? 'A stand-in reviewer' : 'The reviewer agent (a read-only Factory Droid)'} said ${p.verdict}.` : ''}
+        </p>
+        <p className="proof-actions">
+          {p.pr ? (
+            <a className="btn btn-sm" target="_blank" rel="noopener noreferrer" href={p.pr}>Open draft pull request</a>
+          ) : null}
+          <Link className="btn btn-sm btn-quiet" href={`${run}#task-${p.attack}`}>See the whole run</Link>
+        </p>
+      </div>
     </section>
   );
 }

@@ -5,149 +5,125 @@ import { LocalTime } from './local-time';
 import { Proof } from './proof';
 import { LISTED_SAMPLES, loadRuns } from './run-data';
 import { TARGET } from './site';
-import { duration, phaseLabel, shortRef, sourceLabel, type Trace } from './trace';
-import { TryIt } from './try-it';
+import { StatusDot } from './status';
+import { duration, runStatus, shortRef, startedBy, type Trace } from './trace';
 
 export const dynamic = 'force-dynamic';
 
 const SHOWN = 12;
 
-const HOW: { title: string; who: string; text: string }[] = [
-  { title: 'Deploy', who: 'intake', text: 'Your app deploys. A scan task lands on a private Vercel Board channel.' },
-  { title: 'Attack', who: 'scanner', text: 'A throwaway copy boots in a Vercel Sandbox. Plain code attacks the copy, never your live app.' },
-  { title: 'Fix', who: 'fixer', text: 'Each attack that got in becomes a Board task. A Factory Droid with edit-only tools writes the smallest fix.' },
-  { title: 'Check', who: 'checker and reviewer', text: 'The same attack runs against the fixed copy, with your normal flows. A read-only Droid reviews the evidence. Up to 3 rounds.' },
-  { title: 'Hand over', who: 'owner', text: 'A fix that holds becomes a branch, a Vercel Preview and a draft pull request. You merge. If no fix holds, it asks you.' },
+// The same six stages as the stepper on a run page.
+const HOW: { title: string; text: string }[] = [
+  {
+    title: 'Boot copy',
+    text: 'Your app deploys and a scan task lands on Vercel Board, a private channel where each step is a Board task the agents claim. The scanner boots a throwaway copy of the deploy in a Vercel Sandbox.',
+  },
+  { title: 'Attack', text: 'Plain code attacks the copy, never your live app. No model decides whether an attack got in.' },
+  { title: 'Fix', text: 'Each attack that got in becomes a Board task for the fixer agent (a Factory Droid with edit-only tools), which writes the smallest fix on its own branch.' },
+  { title: 'Re-attack', text: 'The same requests go to a fresh build of the fix, along with the normal flows a real user needs. Up to 3 rounds.' },
+  { title: 'Review', text: 'The reviewer agent (a read-only Factory Droid) checks the diff against the evidence. If no fix holds, the task needs you: it asks you in the Board thread.' },
+  { title: 'Pull request', text: 'A fix that holds becomes a draft pull request with a Vercel Preview. You review it and merge. Nothing merges on its own.' },
 ];
 
-const hotTag = (t: Trace) => t.stalled || t.asked > 0 || t.stalledTasks > 0;
-
-function Tags({ t }: { t: Trace }) {
-  return t.sample ? <span className="tag">Sample</span> : t.dryRun ? <span className="tag">Dry run</span> : null;
+// The muted line under a run id: why it stopped, what it is doing, or how it started.
+function subline(t: Trace): React.ReactNode {
+  const s = runStatus(t);
+  if ((s.tone === 'grey' || s.tone === 'blue') && s.detail) {
+    return (
+      <>
+        {s.detail.charAt(0).toUpperCase()}
+        {s.detail.slice(1)}
+        {s.at ? <> at <LocalTime ms={s.at} mode="clock" /></> : null}
+      </>
+    );
+  }
+  return startedBy(t.source);
 }
 
-// A run with only its intake record has nothing to show yet: one line, never the headline.
-function QueuedRow({ t, now }: { t: Trace; now: number }) {
+function Num({ n, label }: { n: number; label: string }) {
   return (
-    <li>
-      <Link href={`/runs/${t.id}`} className="run-row queued">
-        <span className="run-when">
-          <span>{t.startMs !== null ? <LocalTime ms={t.startMs} /> : 'Time not recorded'}</span>
-        </span>
-        <span className="run-what">
-          <span>
-            Scan queued, waiting for the worker <Tags t={t} />
-          </span>
-          {t.stalled && t.lastMs !== null ? (
-            <span className="muted small">No worker claimed it in {duration(now - t.lastMs)}.</span>
-          ) : null}
-        </span>
-        <span className="run-counts" />
-        <span className="run-state">
-          <span className={`tag${t.stalled ? ' hot' : ''}`}>{t.stalled ? 'Stalled' : 'Waiting'}</span>
-        </span>
-      </Link>
-    </li>
-  );
-}
-
-function RunRow({ t, now }: { t: Trace; now: number }) {
-  if (t.phase === 'waiting') return <QueuedRow t={t} now={now} />;
-  const scanned = Boolean(t.scanDone) || t.findings.length > 0;
-  return (
-    <li>
-      <Link href={`/runs/${t.id}`} className="run-row">
-        <span className="run-when">
-          <span>{t.startMs !== null ? <LocalTime ms={t.startMs} /> : 'Time not recorded'}</span>
-          {!t.sample && t.startMs !== null ? <span className="muted small">{duration(now - t.startMs)} ago</span> : null}
-        </span>
-        <span className="run-what">
-          <span>
-            {TARGET.name}
-            {t.ref ? ` at ${shortRef(t.ref)}` : ''} <Tags t={t} />
-          </span>
-          <span className="muted small">from {sourceLabel(t.source)}</span>
-        </span>
-        {scanned ? <Counts t={t} /> : <span className="run-counts muted">No scan result yet</span>}
-        <span className="run-state">
-          <span className={`tag${hotTag(t) ? ' hot' : ''}`}>{phaseLabel(t)}</span>
-          {t.stalled && t.lastMs !== null ? (
-            <span className="muted small">
-              last step <LocalTime ms={t.lastMs} mode="time" />
-            </span>
-          ) : null}
-        </span>
-      </Link>
-    </li>
-  );
-}
-
-// Counts from the finding states, the same ones the run page shows.
-function Counts({ t }: { t: Trace }) {
-  return (
-    <span className="run-counts">
-      <span><strong>{t.gotIn}</strong> got in</span>
-      <span><strong>{t.fixed}</strong> fixed</span>
-      {t.asked ? <span className="hot"><strong>{t.asked}</strong> blocked for the owner</span> : null}
-      {t.inProgress ? <span><strong>{t.inProgress}</strong> in progress</span> : null}
-      {t.stalledTasks ? <span className="hot"><strong>{t.stalledTasks}</strong> stalled</span> : null}
+    <span className={`run-num${n ? '' : ' zero'}`}>
+      <strong>{n}</strong> {label}
     </span>
   );
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ scan?: string | string[] }> }) {
-  const { scan } = await searchParams;
+function RunRow({ t, now }: { t: Trace; now: number }) {
+  const scanned = Boolean(t.scanDone) || t.findings.length > 0;
+  const ref = shortRef(t.ref);
+  const isSha = Boolean(t.ref && /^[0-9a-f]{7,40}$/i.test(t.ref));
+  return (
+    <li>
+      <Link href={`/runs/${t.id}`} className="run-row">
+        <span className="run-status"><StatusDot s={runStatus(t)} plain /></span>
+        <span className="run-id">
+          <span className="mono-id">{t.id}</span>
+          {t.sample ? <span className="chip">Sample</span> : t.dryRun ? <span className="chip">Dry run</span> : null}
+          <span className="run-sub">{subline(t)}</span>
+        </span>
+        <span className="run-ref">
+          {ref ? <><span className="muted">{isSha ? 'commit' : 'branch'}</span> <code>{ref}</code></> : <span className="muted">ref not recorded</span>}
+        </span>
+        {scanned ? (
+          <>
+            <Num n={t.gotIn} label="found" />
+            <Num n={t.fixed} label="fixed" />
+            {t.asked ? <Num n={t.asked} label="needs you" /> : <span className="run-num zero" aria-hidden="true" />}
+          </>
+        ) : (
+          <span className="run-num-none muted">no scan result</span>
+        )}
+        <span className="run-time">
+          {t.startMs === null ? 'no time' : t.sample ? <LocalTime ms={t.startMs} /> : `${duration(now - t.startMs)} ago`}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+export default async function Home() {
   const { live, samples, failed } = await loadRuns();
   const now = Date.now();
-  const listed = live;
-  const runs = listed.length ? listed.slice(0, SHOWN) : samples;
+  const runs = live.length ? live.slice(0, SHOWN) : samples;
   const anyActive = live.some((t) => t.active);
   return (
     <main className="wrap">
-      <h1 className="pitch">
-        <span className="for">For owners of small web apps who ship fast, often with AI-written code:</span>{' '}
-        {NAME} attacks a copy of your app on every deploy, fixes what got in, and hands you a draft pull request with the proof.
-      </h1>
-      <Proof live={live} samples={samples} />
-
-      <section className="try-sec" aria-label="Try it">
-        <TryIt initial={typeof scan === 'string' ? scan : undefined} />
-        <p className="muted small try-hint">
-          Runs the whole loop on our demo shop, <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>, which has fake data and holes left in on purpose. One scan per 5 minutes.
+      <section className="hero" aria-label={NAME}>
+        <h1 className="pitch">
+          <span className="for">For owners of small web apps who ship fast, often with AI-written code:</span>{' '}
+          {NAME} attacks a copy of your app on every deploy, fixes what got in, and hands you a draft pull request with the proof.
+        </h1>
+        <p className="muted small hero-hint">
+          &ldquo;Run a scan on the demo shop&rdquo; runs the whole loop on <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>, a shop with fake data and holes left in on purpose. One scan per 5 minutes.
         </p>
+        <Proof live={live} samples={samples} />
       </section>
 
-      <section aria-labelledby="runs-h">
+      <section aria-labelledby="runs-h" id="runs">
         <h2 id="runs-h">Recent runs</h2>
         {failed ? <p className="note">The live run records could not be read just now. The sample runs below still open.</p> : null}
-        {!listed.length && !failed ? (
-          <p className="muted">No live run is recorded yet. These are sample runs. Open one to see the full trace.</p>
-        ) : null}
+        {!live.length && !failed ? <p className="muted small">No live run is recorded yet. These are sample runs.</p> : null}
         <ol className="runs">
           {runs.map((t) => (
             <RunRow key={t.id} t={t} now={now} />
           ))}
         </ol>
-        {listed.length ? (
+        {live.length ? (
           <p className="muted small">
-            {listed.length > SHOWN ? `Showing the latest ${SHOWN} of ${listed.length}. ` : ''}
-            {listed.length ? (
-              <>
-                Sample runs:{' '}
-                {LISTED_SAMPLES.map((s, i) => (
-                  <span key={s.id}>
-                    {i ? ', ' : ''}
-                    <Link href={`/runs/${s.id}`}>{s.label}</Link>
-                  </span>
-                ))}
-                .
-              </>
-            ) : null}
+            {live.length > SHOWN ? `Showing the latest ${SHOWN} of ${live.length}. ` : ''}
+            Sample runs:{' '}
+            {LISTED_SAMPLES.map((s, i) => (
+              <span key={s.id}>
+                {i ? ', ' : ''}
+                <Link href={`/runs/${s.id}`}>{s.label}</Link>
+              </span>
+            ))}
+            .
           </p>
         ) : null}
       </section>
 
-      <section aria-labelledby="how-h">
+      <section aria-labelledby="how-h" id="how">
         <h2 id="how-h">How it works</h2>
         <ol className="how">
           {HOW.map((s, i) => (
@@ -156,7 +132,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
                 <span className="how-n">{i + 1}</span> {s.title}
               </p>
               <p className="how-text">{s.text}</p>
-              <p className="how-who">{s.who}</p>
             </li>
           ))}
         </ol>

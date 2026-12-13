@@ -1,0 +1,116 @@
+---
+colors:
+  canvas: "#ffffff"
+  ink: "#15171c"
+  ink-muted: "#5a616d"
+  hairline: "#e0e3e8"
+  hairline-strong: "#c9ced6"  # chip and control outlines
+  soft: "#f6f7f9"             # card headers, table heads, code chips
+  red: "#b3261e"              # open hole: an attack got in
+  red-soft: "#fcf0ee"         # behind a leaked value and a status code that got in
+  green: "#1a7f37"            # fixed: the fix held and the reviewer passed, or a pull request was opened
+  amber: "#b45309"            # needs you: blocked for the owner
+  blue: "#0b62d6"             # running
+  grey: "#8b919b"             # stalled or queued, always with the reason or last step
+  diff-add: "#e9f6ec"         # added rows in a diff
+  diff-del: "#fcecea"         # removed rows in a diff
+  on-primary: "#ffffff"
+typography:
+  family-text: "Familjen Grotesk (next/font/google), weights 400 to 600"
+  family-mono: "IBM Plex Mono (next/font/google), weights 400 to 600"
+  h1: { family: text, size: "clamp(24px, 2.6vw, 30px)", weight: 600, line-height: 1.25, tracking: "-0.012em" }
+  h2: { family: text, size: 20px, weight: 600, line-height: 1.3, tracking: "-0.012em" }
+  card-title: { family: text, size: 18px, weight: 600, line-height: 1.35 }
+  body: { family: text, size: 16px, weight: 400, line-height: 1.55 }
+  meta: { family: text, size: 13px to 14px, weight: 400, color: "{colors.ink-muted}" }
+  code: { family: mono, size: 12px to 13px, weight: 400 }
+  numbers: "tabular-nums everywhere"
+rounded:
+  badge: 4px
+  control: 6px   # buttons, chips, copy buttons, tab counts
+  card: 8px      # finding cards, fix cards, lists, tables
+components:
+  status: { shape: "8px dot + word", size: 14px, rule: "never a filled pill" }
+  chip: { border: "1px {colors.hairline-strong}", rounded: "{rounded.control}", use: "severity and CWE of a check" }
+  verdict-got-in: { background: "{colors.red}", color: "{colors.on-primary}", case: upper }
+  verdict-blocked: { background: "{colors.ink}", color: "{colors.on-primary}", case: upper }
+  button-primary: { background: "{colors.ink}", color: "{colors.on-primary}", rounded: "{rounded.control}" }
+  button-quiet: { background: "{colors.canvas}", border: "1px {colors.hairline-strong}", rounded: "{rounded.control}" }
+  card: { border: "1px {colors.hairline}", rounded: "{rounded.card}", shadow: none }
+---
+
+# Design
+
+## Overview
+
+A professional security devtool, plain and dense. A run page reads like a GitHub code scanning alert: what got in, the request, before and after, the fix with its diff, and who checked it. The home page reads like a Vercel deployments list under one real finding. White canvas, dark ink, hairlines, and a status palette where each colour has one job. Structure borrowed from GitHub code scanning, XBOW, Aikido, Vercel deployments and Semgrep; never their logos, names or colours.
+
+Key characteristics:
+- The proof is the hero. The home page opens on one real finding from a live run, drawn as the same finding card a run page uses.
+- A status palette with one meaning per colour, shown as a small dot plus a word (Vercel style): red for an open hole or "Got in", green for fixed, amber for "Needs you", blue for running, grey for stalled or queued, always with the reason or last step ("Stalled, last step A2 round 2 fix at 1:20 PM"). An ink dot marks a run where nothing got in.
+- "Blocked" only ever means an attack was stopped. A task waiting on the owner is "Needs you", everywhere.
+- Severity and CWE are properties of each check, like a scanner rule's metadata, kept in one table in `lib/checks.ts` with each check's plain title: A1 High CWE-639, A2 High CWE-862, A3 Critical CWE-215, A4 Medium CWE-602.
+- Two typefaces with separate jobs: Familjen Grotesk for all text, IBM Plex Mono only for requests, HTTP statuses, ids, code and diffs.
+- Plain words. Each term is explained once where it first appears: "fixer agent (a Factory Droid)", "reviewer agent (a read-only Factory Droid)", "Board task (Vercel Board)". Run sources read "started by a deploy", "started from the site", "started by hand".
+- Every number on the page comes from a run record. Stand-in values from samples and dry runs are printed, never linked.
+
+## Colors
+
+`canvas` and `ink` carry the page. `ink-muted` is for meta lines, labels and sources. `hairline` separates rows and outlines cards. Each status colour has one meaning (above) and appears as an 8px dot next to a word, never as a filled pill. `red-soft` sits only behind a leaked value in a response body and behind a status code that got in. Diff rows use `diff-add` and `diff-del`, the only tints on the page. Chips are outlined neutral, so they never borrow a status colour.
+
+## Typography
+
+Headlines at weight 600 with slight negative tracking, body at 400. Meta text is 13px to 14px in `ink-muted`. Labels are sentence case, no letter-spacing. The two verdict badges, GOT IN and BLOCKED, are the only uppercase text. Numbers are tabular everywhere so counts line up.
+
+## Layout
+
+One container for every section on every page: 1088px of content (`--content`), 24px side padding, 16px on a phone.
+
+- Top bar on every page: the wordmark (NAME from `lib/brand.ts`) on the left; on the right a text link "How it works" (hidden on a phone to fit) and the single primary button "Run a scan on the demo shop" (the Try it control, with its 5 minute rate limit and messages in a small panel under the bar).
+- Home: the claim (h1) with one muted line saying what the button does, the proof as a finding card, Recent runs as a deployments list, How it works as a plain numbered list of the six stages.
+- Run page: breadcrumb (elf-orders / Runs / run id in mono), the headline sentence as h1, a meta line (status dot, sample or dry run chip, branch or commit, how it started, start time, duration), source notes, the stage stepper, then tabs with counts: Findings, Activity, Normal flows (server-rendered `?tab=` links that keep `?upto=`).
+- On a phone the finding rail is hidden, the stepper wraps to two rows of three, before and after rows stack, and the activity line puts the actor and time above the text. The Findings tab of a three-finding run stays well under 5,000px.
+
+## Elevation and depth
+
+None. No shadows, no gradients, no glows. Depth comes from hairline borders, soft card headers and the ink underline of the current tab.
+
+## Shapes
+
+Radii 4px (verdict badges, inline status codes), 6px (buttons, chips, copy buttons, tab counts), 8px (cards, lists, tables).
+
+## Components
+
+- Status: an 8px dot and a word, with a muted detail after a comma. Run status comes from `runStatus()` and finding status from `findingTone()` in `app/trace.ts`.
+- Stage stepper: Boot copy, Attack, Fix, Re-attack, Review, Pull request. Each stage is done (ink mark with a check), current (blue ring, "now"), stalled (grey mark) or not reached (hairline ring), derived from the records, with the time of its first record. No animation.
+- Finding card (alert style): plain title, chip row (severity, CWE, status dot), "Request" in mono, a before and after table aligned by request, a hairline "Needs you" box with an amber dot and the question when the fixer asked, then the fix card. A narrow right rail on desktop lists check, route, branch, commit, pull request and the Board task id (mono, once, one copy button).
+- Fix card: a soft header ("Fix by the fixer agent (a Factory Droid), round N", the one-line summary) with the actions on the right (Open draft pull request, Open Preview, only when real), the diff in a unified view (file path header with +/- counts, pale green and red rows), and a footer with the re-attack verdict, normal flows and the reviewer agent's verdict.
+- Every check in this scan: a bordered table of all checks with chips, verdict badge and finding status.
+- Activity: a thin vertical rail, one line per record: actor with a small "agent" tag (intake, scanner, fixer, reviewer, publisher), "code" for the plain-code checker, or "you" for the owner; what happened in one line; the time. Evidence, reviewer notes, raw JSON and the Board task id sit behind one "Details" disclosure per line.
+- Reviewer text: backticks become `<code>`; "expected X; observed Y (evidence)" becomes labelled Expected, Observed and Evidence lines.
+- Normal flows tab: one table, a row per flow, a column for the deploy and one per fixed copy.
+- Runs list (deployments style): status dot and word, run id in mono with a muted line (how it started, or the stall reason and last step), branch or commit, counts in fixed columns ("3 found", "2 fixed", "1 needs you"), relative time right-aligned.
+- Verdict badges: GOT IN on red, BLOCKED on ink. Only attacks are ever "Blocked". Nothing else uses a filled badge.
+
+## Do's and Don'ts
+
+Do:
+- Show a real finding from a run record, chosen by code. Fall back to the dry-run sample and say so.
+- Keep each status colour on its one meaning, and give every grey status its reason.
+- Open every external link in a new tab with `rel="noopener noreferrer"`.
+- Fold raw JSON, response bodies, prompts and passing flow lists by default.
+- Keep focus rings visible (2px ink outline).
+
+Don't:
+- Don't use red for anything that is not an open hole or "Got in": no red borders, outlines, pills, buttons, headings, or counts of fixed things.
+- Don't say "Blocked" or "blocked for the owner" about a task. It is "Needs you".
+- Don't print a Board id more than once per card or per activity line.
+- Don't bring back the stat-card grid. The summary is the header, the stepper and the tab counts.
+- Don't add a coloured left-border callout or a grey box with a thick left bar. Notes are plain muted lines with a bold lead word.
+- Don't add uppercase letter-spaced labels or eyebrows above headings.
+- Don't put the How it works numbers in filled circles.
+- Don't use mono for prose, labels or headings.
+- Don't add a third typeface, or Inter, Geist, Space Grotesk, Instrument Serif or Playfair.
+- Don't add shadows, gradients, glows, sparkle icons, live dots or emoji.
+- Don't hardcode a finding, invent a number, or link a stand-in value from a sample.
+- Don't use a dark "hacker console" theme. The audience needs calm, not alarm.

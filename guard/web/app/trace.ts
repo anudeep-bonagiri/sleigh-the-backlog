@@ -318,7 +318,7 @@ function shipOf(e: Ev, sample: boolean, fallbackBranch?: string): Ship {
 // ---------- one finding: an attack that got in, and its fix task ----------
 // One state per finding. Every count and label on the pages comes from it.
 //   fixed:   the fix held and the review passed, or a pull request was opened
-//   asked:   blocked for the owner (the fixer asked a question)
+//   asked:   needs you: blocked for the owner (the fixer asked a question)
 //   working: a fix round is under way
 //   queued:  the fix task waits for the fixer (shown as in progress)
 //   stalled: working or queued, but the run has had no new record for 10 minutes
@@ -411,7 +411,7 @@ function findingOf(id: string, scanned: Obs | undefined, events: Ev[], sample: b
 
 export const STATE_LABEL: Record<FindingState, string> = {
   fixed: 'Fixed',
-  asked: 'Blocked for the owner',
+  asked: 'Needs you',
   working: 'In progress',
   queued: 'In progress',
   stalled: 'Stalled',
@@ -421,7 +421,7 @@ export function findingStatus(f: Finding): string {
   switch (f.state) {
     case 'fixed':
       return `Fixed${f.fixedRound ? ` in round ${f.fixedRound}` : ''}${f.ship ? '' : ', pull request not opened yet'}`;
-    case 'asked': return 'Blocked for the owner';
+    case 'asked': return 'Needs you';
     case 'working': return `In progress, round ${f.rounds || 1}`;
     case 'queued': return 'In progress, waiting for the fixer';
     case 'stalled': return 'Stalled';
@@ -581,7 +581,7 @@ const KIND_TEXT: Record<string, string> = {
   reattack: 're-attack',
   review: 'review',
   pr: 'pull request',
-  blocked: 'question to the owner',
+  blocked: 'asked you',
   done: 'task completed',
 };
 // A record named in a few words: "A2 round 2 fix".
@@ -618,6 +618,69 @@ export function sourceLabel(source?: string): string {
     default: return source;
   }
 }
+// How the run started, in plain words: "started by a deploy".
+export function startedBy(source?: string): string {
+  switch (source) {
+    case 'deploy': return 'started by a deploy';
+    case 'try': return 'started from the site';
+    case 'manual': return 'started by hand';
+    case 'sweep': return 'started by the weekly sweep';
+    case 'dry-run': return 'started by a dry-run seed';
+    case 'board': return 'started from a Board task';
+    case undefined: return 'start not recorded';
+    default: return `started by ${source}`;
+  }
+}
+
+// ---------- status: one colour, one meaning ----------
+//   red:   an open hole, an attack that got in
+//   green: fixed (the fix held and the reviewer passed, or a pull request was opened)
+//   amber: needs you (blocked for the owner)
+//   blue:  running
+//   grey:  stalled or queued, always with the reason or the last step
+//   ink:   nothing got in (every attack blocked)
+export type Tone = 'red' | 'green' | 'amber' | 'blue' | 'grey' | 'ink';
+export interface Status {
+  tone: Tone;
+  word: string;
+  detail?: string; // muted, after the word
+  at?: number | null; // a time printed after the detail
+}
+
+const lastStep = (t: Trace): Status => ({
+  tone: 'grey',
+  word: 'Stalled',
+  detail: `last step ${t.lastEv ? stepName(t.lastEv) : 'not recorded'}`,
+  at: t.lastMs,
+});
+
+export function runStatus(t: Trace): Status {
+  if (t.stalled) return lastStep(t);
+  switch (t.phase) {
+    case 'waiting': return { tone: 'grey', word: 'Queued', detail: 'waiting for the worker' };
+    case 'scanning': return { tone: 'blue', word: 'Running', detail: 'attacking a copy' };
+    case 'clean': return { tone: 'ink', word: 'Nothing got in' };
+    case 'asked': return { tone: 'amber', word: 'Needs you' };
+    case 'fixed': return { tone: 'green', word: 'Fixed' };
+    case 'working':
+      if (!t.inProgress && t.prPending) return { tone: 'blue', word: 'Running', detail: 'opening pull requests' };
+      return t.findings.some((f) => f.state === 'working') || t.fixed || t.asked
+        ? { tone: 'blue', word: 'Running', detail: 'fixing' }
+        : { tone: 'grey', word: 'Queued', detail: 'waiting for the fixer' };
+  }
+}
+
+export function findingTone(f: Finding, t: Trace): Status {
+  switch (f.state) {
+    case 'fixed':
+      return { tone: 'green', word: 'Fixed', detail: f.ship ? undefined : 'pull request not opened yet' };
+    case 'asked': return { tone: 'amber', word: 'Needs you' };
+    case 'working': return { tone: 'blue', word: 'Fixing', detail: `round ${f.rounds || 1}` };
+    case 'queued': return { tone: 'grey', word: 'Queued', detail: 'waiting for the fixer' };
+    case 'stalled': return lastStep(t);
+  }
+}
+
 // The run's one-word state, for tags.
 export function phaseLabel(t: Trace): string {
   if (t.stalled) return 'Stalled';
@@ -628,16 +691,16 @@ export function phaseLabel(t: Trace): string {
     case 'working':
       if (!t.inProgress && t.prPending) return 'Opening pull requests';
       return t.findings.some((f) => f.state === 'working') || t.fixed || t.asked ? 'Fixing now' : 'Waiting for the fixer';
-    case 'asked': return 'Blocked for the owner';
+    case 'asked': return 'Needs you';
     case 'fixed': return 'All fixed';
   }
 }
 
-// The counts after the fix, in words, from the finding states: "2 fixed, 1 blocked for the owner".
+// The counts after the fix, in words, from the finding states: "2 fixed, 1 needs you".
 export function countsText(t: Counts): string {
   const parts: string[] = [];
   if (t.fixed) parts.push(t.fixed === t.gotIn ? (t.gotIn === 1 ? 'it is fixed' : t.gotIn === 2 ? 'both are fixed' : `all ${t.gotIn} are fixed`) : `${t.fixed} fixed`);
-  if (t.asked) parts.push(`${t.asked} blocked for the owner`);
+  if (t.asked) parts.push(`${t.asked} ${t.asked === 1 ? 'needs' : 'need'} you`);
   if (t.inProgress) parts.push(`${t.inProgress} in progress`);
   if (t.stalledTasks) parts.push(`${t.stalledTasks} stalled`);
   return parts.join(', ');

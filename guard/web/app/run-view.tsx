@@ -1,20 +1,19 @@
-// Shared pieces of the run pages: verdict pills, evidence panels, flow lists, diffs and timeline steps.
+// Shared pieces of the run pages: verdict badges, the before and after table, flows, diffs, links that
+// may be stand-ins, reviewer text and the notes about where records came from.
 import type { ReactNode } from 'react';
 import { CopyButton } from './copy-button';
-import { LocalTime } from './local-time';
 import { boardThreadUrl } from './site';
-import { alignProbes, flowCount, offset, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
+import { alignProbes, flowCount, probeResult, probesOf, type Flow, type Obs, type Probe, type Trace } from './trace';
 
-// ---------- verdicts ----------
-export function Verdict({ gotIn, again = false, big = false }: { gotIn: boolean | null | undefined; again?: boolean; big?: boolean }) {
-  const size = big ? ' big' : '';
-  if (gotIn === true) return <span className={`pill in${size}`}>{again ? 'Still got in' : 'Got in'}</span>;
-  if (gotIn === false) return <span className={`pill out${size}`}>Blocked</span>;
-  return <span className={`pill wait${size}`}>No result</span>;
+// ---------- verdicts: the only filled badges ----------
+export function Verdict({ gotIn, again = false }: { gotIn: boolean | null | undefined; again?: boolean }) {
+  if (gotIn === true) return <span className="badge got-in">{again ? 'Still got in' : 'Got in'}</span>;
+  if (gotIn === false) return <span className="badge blocked">Blocked</span>;
+  return <span className="muted small">No result</span>;
 }
 
 export function ObsVerdict({ obs, again = false }: { obs: Obs; again?: boolean }) {
-  if (!obs.applicable) return <span className="pill na">Not applicable</span>;
+  if (!obs.applicable) return <span className="muted small">Not applicable</span>;
   return <Verdict gotIn={obs.gotIn} again={again} />;
 }
 
@@ -22,16 +21,18 @@ export function ObsVerdict({ obs, again = false }: { obs: Obs; again?: boolean }
 function Result({ attackId, p, missing }: { attackId?: string; p?: Probe; missing: string }) {
   if (!p) return <span className="muted">{missing}</span>;
   const r = probeResult(attackId, p);
+  const [status, ...rest] = r.text.split(', ');
+  const numeric = /^\d{3}$/.test(status);
   return (
-    <span className={r.gotIn === true ? 'res in' : r.gotIn === false ? 'res out' : 'res'}>
-      {r.text}
-      {p.contentType ? <span className="ctype">{p.contentType.split(';')[0]}</span> : null}
+    <span className={r.gotIn === true ? 'res in' : 'res'}>
+      {numeric ? <code className="res-code">{status}</code> : null}
+      <span>{numeric ? rest.join(', ') : r.text}</span>
     </span>
   );
 }
 
 // Response bodies stay folded: they are raw JSON or HTML and make the page long on a phone.
-function Bodies({ rows }: { rows: { label: string; p?: Probe }[] }) {
+export function Bodies({ rows }: { rows: { label: string; p?: Probe }[] }) {
   const shown = rows.filter((r) => r.p?.snippet);
   if (!shown.length) return null;
   return (
@@ -64,7 +65,7 @@ export function ProbeList({ attackId, obs }: { attackId?: string; obs: Obs | nul
         </thead>
         <tbody>
           {probes.map((p, i) => (
-            <tr key={i} className={p.gotIn === true ? 'in' : undefined}>
+            <tr key={i}>
               <td className="mono req">{p.request ?? 'request not recorded'}</td>
               <td><Result attackId={attackId} p={p} missing="not recorded" /></td>
             </tr>
@@ -78,7 +79,19 @@ export function ProbeList({ attackId, obs }: { attackId?: string; obs: Obs | nul
 
 // Before and after, lined up by request. A request one side did not send reads "not sent"; when a side
 // comes from an older record that kept only one request, it reads "not recorded".
-export function ProbeTable({ attackId, before, after, afterLabel }: { attackId?: string; before: Obs | null; after: Obs | null; afterLabel: string }) {
+export function ProbeTable({
+  attackId,
+  before,
+  after,
+  afterLabel,
+  bodies = true,
+}: {
+  attackId?: string;
+  before: Obs | null;
+  after: Obs | null;
+  afterLabel: string;
+  bodies?: boolean;
+}) {
   const b = probesOf(before);
   const a = probesOf(after);
   const rows = alignProbes(b.probes, a.probes);
@@ -95,20 +108,22 @@ export function ProbeTable({ attackId, before, after, afterLabel }: { attackId?:
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className={r.after?.gotIn === true ? 'in' : undefined}>
+            <tr key={i}>
               <td className="mono req">{r.request}</td>
               <td data-label="Before"><Result attackId={attackId} p={r.before} missing={b.partial ? 'not recorded' : 'not sent'} /></td>
-              <td data-label="After"><Result attackId={attackId} p={r.after} missing={a.partial ? 'not recorded' : 'not sent'} /></td>
+              <td data-label="After"><Result attackId={attackId} p={r.after} missing={a.partial ? 'not recorded' : after ? 'not sent' : 'not re-attacked yet'} /></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <Bodies
-        rows={rows.flatMap((r) => [
-          { label: `Before: ${r.request}`, p: r.before },
-          { label: `After: ${r.request}`, p: r.after },
-        ])}
-      />
+      {bodies ? (
+        <Bodies
+          rows={rows.flatMap((r) => [
+            { label: `Before: ${r.request}`, p: r.before },
+            { label: `After: ${r.request}`, p: r.after },
+          ])}
+        />
+      ) : null}
     </>
   );
 }
@@ -121,8 +136,8 @@ export function Flows({ flows, label }: { flows: Flow[] | null; label: string })
   const failed = count.total - count.ok;
   return (
     <details className="flows fold" open={failed > 0}>
-      <summary className="flows-head">
-        {label}: <strong className={failed ? 'hot' : undefined}>{count.ok} of {count.total} pass</strong>
+      <summary>
+        {label}: <strong>{count.ok} of {count.total} pass</strong>
       </summary>
       <ul>
         {flows.map((f, i) => (
@@ -137,61 +152,78 @@ export function Flows({ flows, label }: { flows: Flow[] | null; label: string })
   );
 }
 
-// ---------- diff ----------
+// ---------- diff: unified, a header per file, tinted rows ----------
 const DIFF_MAX_LINES = 400;
-const DIFF_OPEN_LINES = 40; // a diff this short shows open, a longer one starts folded
 interface DiffLine {
-  cls?: 'd-file' | 'd-hunk' | 'd-add' | 'd-del';
+  cls?: 'd-hunk' | 'd-add' | 'd-del';
   text: string;
 }
-// One header line per file instead of git's four, then the hunks as they are.
-function diffLines(text: string): DiffLine[] {
+interface DiffFile {
+  path: string;
+  lines: DiffLine[];
+}
+// One header per file instead of git's four lines, then the hunks as they are.
+function diffFiles(text: string): DiffFile[] {
   const raw = text.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
-  const out: DiffLine[] = [];
+  const files: DiffFile[] = [];
+  let cur: DiffFile | null = null;
   let header = false; // between a file's "diff --git" line and its first hunk
+  const open = (path: string) => files.push((cur = { path, lines: [] }));
   for (let i = 0; i < raw.length; i++) {
     const line = raw[i];
     const git = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
     if (git) {
       header = true;
-      out.push({ cls: 'd-file', text: git[2] });
+      open(git[2]);
     } else if (line.startsWith('@@')) {
       header = false;
-      out.push({ cls: 'd-hunk', text: line });
+      if (!cur) open('changes');
+      cur!.lines.push({ cls: 'd-hunk', text: line });
     } else if (header) {
-      if (/^(new file|deleted file|rename |Binary )/.test(line)) out.push({ cls: 'd-hunk', text: line });
+      if (/^(new file|deleted file|rename |Binary )/.test(line)) cur!.lines.push({ cls: 'd-hunk', text: line });
     } else if (line.startsWith('--- ') && raw[i + 1]?.startsWith('+++ ')) {
-      out.push({ cls: 'd-file', text: raw[i + 1].slice(4).replace(/^b\//, '') });
+      open(raw[i + 1].slice(4).replace(/^b\//, ''));
       i++;
     } else {
-      out.push({ cls: line.startsWith('+') ? 'd-add' : line.startsWith('-') ? 'd-del' : undefined, text: line });
+      if (!cur) open('changes');
+      cur!.lines.push({ cls: line.startsWith('+') ? 'd-add' : line.startsWith('-') ? 'd-del' : undefined, text: line });
     }
   }
-  return out;
+  return files;
 }
-export function Diff({ text, title = 'Diff' }: { text: string; title?: string }) {
-  const lines = diffLines(text);
-  const shown = lines.slice(0, DIFF_MAX_LINES);
-  const added = lines.filter((l) => l.cls === 'd-add').length;
-  const removed = lines.filter((l) => l.cls === 'd-del').length;
+export function Diff({ text }: { text: string }) {
+  const files = diffFiles(text);
+  let budget = DIFF_MAX_LINES;
+  const total = files.reduce((n, f) => n + f.lines.length, 0);
   return (
-    <details className="fold diff-fold" open={lines.length <= DIFF_OPEN_LINES}>
-      <summary>
-        {title}: {added} {added === 1 ? 'line' : 'lines'} added, {removed} removed
-      </summary>
-      <pre className="diff">
-        <code>
-          {shown.map((line, i) => (
-            <span key={i} className={line.cls}>
-              {line.text || ' '}
-            </span>
-          ))}
-        </code>
-      </pre>
-      {lines.length > shown.length ? (
-        <p className="muted small">Showing the first {shown.length} of {lines.length} lines.</p>
-      ) : null}
-    </details>
+    <div className="diff">
+      {files.map((f, i) => {
+        const shown = f.lines.slice(0, Math.max(0, budget));
+        budget -= shown.length;
+        const added = f.lines.filter((l) => l.cls === 'd-add').length;
+        const removed = f.lines.filter((l) => l.cls === 'd-del').length;
+        return (
+          <div key={i} className="diff-file">
+            <p className="diff-path">
+              <code>{f.path}</code>
+              <span className="diff-count"><span className="plus">+{added}</span> <span className="minus">-{removed}</span></span>
+            </p>
+            {shown.length ? (
+              <pre className="diff-body">
+                <code>
+                  {shown.map((line, j) => (
+                    <span key={j} className={line.cls}>
+                      {line.text || ' '}
+                    </span>
+                  ))}
+                </code>
+              </pre>
+            ) : null}
+          </div>
+        );
+      })}
+      {total > DIFF_MAX_LINES ? <p className="muted small diff-more">Showing the first {DIFF_MAX_LINES} of {total} lines.</p> : null}
+    </div>
   );
 }
 
@@ -209,88 +241,26 @@ export function Sha({ sha, href }: { sha: string; href?: string }) {
   return href ? <a target="_blank" rel="noopener noreferrer" href={href} className="mono-id">{short}</a> : <span className="mono-id">{short}</span>;
 }
 
-// ---------- timeline ----------
-export const WHO: Record<string, string> = {
-  intake: 'Turns a deploy into a scan task on the Board.',
-  scanner: 'Board profile. Attacks a copy of the deploy.',
-  fixer: 'Board profile. A Factory Droid with edit-only tools.',
-  checker: 'Plain code, no model. Runs under the claim the fixer holds.',
-  reviewer: 'Board profile. A read-only Factory Droid.',
-  publisher: 'Pushes the branch and opens the draft pull request. It cannot merge.',
-  owner: 'The person who owns the app.',
-};
-
-export function When({ ms, t0 }: { ms: number | null; t0: number | null }) {
-  const off = offset(ms, t0);
-  if (ms === null) return null;
-  return (
-    <span className="when">
-      {off ? <span className="off">{off}</span> : null}
-      <LocalTime ms={ms} mode="time" />
-    </span>
-  );
-}
-
-// A Board task id the owner can look up: copy it, or run the command. A dry-run id was never posted,
-// so it is printed as a stand-in. A sample's ids are never linked.
-export function TaskRef({ id, standIn = false, sample = false }: { id: string; standIn?: boolean; sample?: boolean }) {
+// A Board task id, once, with one copy button. A dry-run id was never posted, so it is printed as a stand-in.
+export function TaskId({ id, standIn = false, sample = false, command = false }: { id: string; standIn?: boolean; sample?: boolean; command?: boolean }) {
   if (standIn) {
     return (
-      <p className="task-id">
-        Board task <span className="id">{id}</span> <span className="muted">(stand-in, never posted to the Board)</span>
-      </p>
+      <span className="task-id">
+        <code className="id">{id}</code> <span className="muted">(stand-in, never posted)</span>
+      </span>
     );
   }
   const href = sample ? undefined : boardThreadUrl(id);
   return (
-    <div className="task-id">
-      <span>
-        Board task {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{id}</a> : <span className="id">{id}</span>} <CopyButton text={id} label="Copy id" />
-      </span>
-      <code className="cmd">vercel board read {id}</code>
-    </div>
+    <span className="task-id">
+      {href ? <a className="id" target="_blank" rel="noopener noreferrer" href={href}>{id}</a> : <code className="id">{id}</code>}
+      <CopyButton text={id} label="Copy" />
+      {command ? <code className="cmd">vercel board read {id}</code> : null}
+    </span>
   );
 }
 
-export function Step({
-  who,
-  ms,
-  trace,
-  title,
-  task,
-  taskStandIn,
-  tone,
-  ghost = false,
-  note,
-  children,
-}: {
-  who: string;
-  ms?: number | null;
-  trace: Trace;
-  title: ReactNode;
-  task?: string;
-  taskStandIn?: boolean;
-  tone?: 'hot';
-  ghost?: boolean; // not a recorded event: a missing record, or the owner's next step
-  note?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <li className={`step${ghost ? ' ghost' : ''}`}>
-      <div className="step-meta">
-        <span className="who" title={WHO[who]}>{who}</span>
-        {note ? <span className="when">{note}</span> : <When ms={ms ?? null} t0={trace.t0} />}
-      </div>
-      <div className="step-body">
-        <h4 className={tone === 'hot' ? 'hot' : undefined}>{title}</h4>
-        {task ? <TaskRef id={task} standIn={taskStandIn ?? trace.dryRun} sample={trace.sample} /> : null}
-        {children}
-      </div>
-    </li>
-  );
-}
-
-// A label and value list for the small facts of a step.
+// A label and value list for the small facts of a record.
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   const shown = rows.filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false);
   if (!shown.length) return null;
@@ -303,6 +273,54 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+// ---------- reviewer text ----------
+// Text in backticks becomes code.
+export function Inline({ text }: { text: string }) {
+  const parts = text.split(/`([^`]+)`/);
+  return <>{parts.map((p, i) => (i % 2 ? <code key={i}>{p}</code> : <span key={i}>{p}</span>))}</>;
+}
+
+// "1. Attack no longer gets in: GET ...: expected X; observed Y ("evidence")" in labelled lines.
+function splitCheck(text: string): { head: string; expected?: string; observed?: string; quote?: string } {
+  const m = /^(.*?):\s*expected\s+([\s\S]*?);\s*observed\s+([\s\S]*)$/i.exec(text);
+  if (!m) return { head: text };
+  let observed = m[3].trim();
+  let quote: string | undefined;
+  const q = /\s*\((["“][\s\S]*)\)\s*$/.exec(observed);
+  if (q && q.index > 0) {
+    quote = q[1].replace(/^["“]|["”]$/g, '');
+    observed = observed.slice(0, q.index).trim();
+  }
+  return { head: m[1].trim(), expected: m[2].trim().replace(/\.$/, '') + '.', observed, quote };
+}
+
+export function ReviewLines({ lines }: { lines: { kind: string; result?: string; text: string }[] }) {
+  if (!lines.length) return null;
+  return (
+    <ul className="review">
+      {lines.map((l, i) => {
+        if (l.kind === 'label') return <li key={i} className="plain"><strong>{l.text}</strong></li>;
+        if (l.kind !== 'check') return <li key={i} className="plain"><Inline text={l.text} /></li>;
+        const c = splitCheck(l.text);
+        return (
+          <li key={i}>
+            <p className="review-head">
+              <span className={`mark${l.result === 'PASS' ? '' : ' fail'}`}>{l.result}</span> <Inline text={c.head} />
+            </p>
+            {c.expected ? (
+              <dl className="review-eo">
+                <div><dt>Expected</dt><dd><Inline text={c.expected} /></dd></div>
+                <div><dt>Observed</dt><dd><Inline text={c.observed ?? ''} /></dd></div>
+                {c.quote ? <div><dt>Evidence</dt><dd className="mono">{c.quote}</dd></div> : null}
+              </dl>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -334,7 +352,7 @@ export function SourceNotes({ trace }: { trace: Trace }) {
   if (trace.fakeDroid) {
     notes.push(
       <>
-        <strong>Stand-in fixer.</strong> A test script made these changes, not a Droid.
+        <strong>Stand-in fixer.</strong> A test script made these changes, not a Factory Droid.
       </>,
     );
   }

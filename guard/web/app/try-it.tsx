@@ -4,7 +4,7 @@
 // the same form posts normally and /api/try redirects back to /?scan=..., which arrives here as `initial`.
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 type State =
   | { kind: 'idle' }
@@ -35,8 +35,10 @@ function waitText(sec: number): string {
   return s ? `${m} min ${s} s` : `${m} min`;
 }
 
-export function TryIt({ initial }: { initial?: string }) {
+// Lives in the top bar of every page. The no-JavaScript answer arrives as ?scan=... on the home page.
+export function TryIt() {
   const router = useRouter();
+  const initial = useSearchParams().get('scan') ?? undefined;
   const [state, setState] = useState<State>(() => fromQuery(initial));
 
   // Drop ?scan=... from the address bar so a reload does not replay an old answer.
@@ -76,12 +78,18 @@ export function TryIt({ initial }: { initial?: string }) {
   }
 
   const busy = state.kind === 'sending' || state.kind === 'wait';
+  const shown = state.kind !== 'idle' && state.kind !== 'sending';
   return (
     <form method="post" action="/api/try" onSubmit={onSubmit} className="try">
-      <button type="submit" className="btn" disabled={busy} aria-disabled={busy}>
-        {state.kind === 'sending' ? 'Queueing a scan' : 'Try it'}
+      <button type="submit" className="btn" disabled={busy} aria-disabled={busy} title="Runs the whole loop on elf-orders, our demo shop. One scan per 5 minutes.">
+        {state.kind === 'sending' ? 'Queueing a scan' : 'Run a scan on the demo shop'}
       </button>
-      <div className="try-msg" role="status" aria-live="polite">
+      <div className={`try-msg${shown ? ' on' : ''}`} role="status" aria-live="polite">
+        {shown ? (
+          <button type="button" className="try-close" onClick={() => setState({ kind: 'idle' })} aria-label="Dismiss">
+            Close
+          </button>
+        ) : null}
         {state.kind === 'queued' ? (
           <p className="note">
             <strong>Scan queued.</strong> The scanner usually claims it from the Board within a minute. The fixes follow.{' '}
@@ -94,7 +102,7 @@ export function TryIt({ initial }: { initial?: string }) {
             then, a finished run below shows the same thing.
           </p>
         ) : state.kind === 'ready' ? (
-          <p className="note">The 5 minutes are up. You can try it now.</p>
+          <p className="note">The 5 minutes are up. You can run a scan now.</p>
         ) : state.kind === 'dry' ? (
           <p className="note">
             <strong>Dry run.</strong> This site is not posting to the Board right now, so the scan was logged and nothing
