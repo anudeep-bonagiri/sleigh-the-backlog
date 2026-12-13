@@ -4,7 +4,11 @@ import { NAME, TAGLINE } from '@/lib/brand';
 import { TARGET } from './site';
 import './globals.css';
 
-export const metadata: Metadata = { title: NAME, description: TAGLINE };
+export const metadata: Metadata = {
+  title: NAME,
+  description: TAGLINE,
+  icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }, { url: '/favicon.ico', sizes: '16x16 32x32 48x48' }] },
+};
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

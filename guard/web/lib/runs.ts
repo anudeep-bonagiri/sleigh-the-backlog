@@ -152,9 +152,16 @@ function summarize(id: string, events: RunEvent[], source: Source): RunView {
   };
 }
 
+// HIDDEN_RUNS: a comma list of run ids left out of every list. Their records stay, and each still opens by id.
+export function hiddenRuns(): Set<string> {
+  return new Set((process.env.HIDDEN_RUNS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+}
+
 export async function listRuns(): Promise<RunView[]> {
   const { events, source } = await allEvents();
+  const hidden = hiddenRuns();
   return [...group(events).entries()]
+    .filter(([id]) => !hidden.has(id))
     .map(([id, evs]) => summarize(id, evs, source))
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }

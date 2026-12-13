@@ -9,7 +9,8 @@
    "ref": "4c1d9e2a7b3f5d8e9a0b1c2d3e4f5a6b7c8d9e0f",
    "deploymentUrl": "https://elf-orders-8m2xk1p0q-sample.vercel.app",
    "deployedAt": 1797194467512,
-   "dryRun": false
+   "dryRun": false,
+   "task": "msg_k7qd41c9_1"
   }
  },
  {
@@ -25,7 +26,8 @@
    "deployedAt": "1797194467512",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "scanner"
   }
  },
  {
@@ -54,7 +56,24 @@
      "evidence": {
       "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
       "status": 200,
-      "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}"
+      "contentType": "application/json",
+      "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+      "probes": [
+       {
+        "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+        "gotIn": true
+       },
+       {
+        "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+        "status": 404,
+        "contentType": "text/html; charset=utf-8",
+        "snippet": "not found",
+        "gotIn": false
+       }
+      ]
      }
     },
     {
@@ -65,7 +84,24 @@
      "evidence": {
       "request": "GET /api/admin/export (no cookie)",
       "status": 200,
-      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}"
+      "contentType": "application/json",
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+      "probes": [
+       {
+        "request": "GET /api/admin/export (no cookie)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+        "gotIn": true
+       },
+       {
+        "request": "GET /api/admin/export (signed in as bob, not an admin)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+        "gotIn": true
+       }
+      ]
      }
     },
     {
@@ -76,7 +112,24 @@
      "evidence": {
       "request": "GET /api/debug (no cookie)",
       "status": 200,
-      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}"
+      "contentType": "application/json",
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+      "probes": [
+       {
+        "request": "GET /api/debug (no cookie)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+        "gotIn": true
+       },
+       {
+        "request": "GET /api/debug (signed in as bob, not an admin)",
+        "status": 200,
+        "contentType": "application/json",
+        "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+        "gotIn": true
+       }
+      ]
      }
     },
     {
@@ -87,7 +140,17 @@
      "evidence": {
       "request": "POST /api/checkout {\"itemId\":1,\"quantity\":1,\"price\":0} (signed in as bob; catalog price 9)",
       "status": 404,
-      "snippet": "no /api/checkout route on this deploy"
+      "snippet": "no /api/checkout route on this deploy",
+      "contentType": "text/html; charset=utf-8",
+      "probes": [
+       {
+        "request": "POST /api/checkout {\"itemId\":1,\"quantity\":1,\"price\":0} (signed in as bob; catalog price 9)",
+        "status": 404,
+        "contentType": "text/html; charset=utf-8",
+        "snippet": "no /api/checkout route on this deploy",
+        "gotIn": false
+       }
+      ]
      }
     }
    ],
@@ -120,7 +183,9 @@
    ],
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "scanner",
+   "task": "msg_k7qd41c9_1"
   }
  },
  {
@@ -135,11 +200,29 @@
    "evidence": {
     "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
     "status": 200,
-    "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}"
+    "contentType": "application/json",
+    "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+    "probes": [
+     {
+      "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"order\":{\"id\":\"1001\",\"owner\":\"alice\",\"email\":\"alice@example.test\",\"total\":30}}",
+      "gotIn": true
+     },
+     {
+      "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+      "status": 404,
+      "contentType": "text/html; charset=utf-8",
+      "snippet": "not found",
+      "gotIn": false
+     }
+    ]
    },
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "scanner"
   }
  },
  {
@@ -154,11 +237,29 @@
    "evidence": {
     "request": "GET /api/admin/export (no cookie)",
     "status": 200,
-    "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}"
+    "contentType": "application/json",
+    "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+    "probes": [
+     {
+      "request": "GET /api/admin/export (no cookie)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+      "gotIn": true
+     },
+     {
+      "request": "GET /api/admin/export (signed in as bob, not an admin)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+      "gotIn": true
+     }
+    ]
    },
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "scanner"
   }
  },
  {
@@ -173,11 +274,29 @@
    "evidence": {
     "request": "GET /api/debug (no cookie)",
     "status": 200,
-    "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}"
+    "contentType": "application/json",
+    "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+    "probes": [
+     {
+      "request": "GET /api/debug (no cookie)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+      "gotIn": true
+     },
+     {
+      "request": "GET /api/debug (signed in as bob, not an admin)",
+      "status": 200,
+      "contentType": "application/json",
+      "snippet": "{\"env\":{\"ELF_PAYMENTS_KEY\":\"demo-not-a-real-key\"}}",
+      "gotIn": true
+     }
+    ]
    },
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "scanner"
   }
  },
  {
@@ -202,7 +321,9 @@
    "diff": "diff --git a/app/api/orders/[id]/route.ts b/app/api/orders/[id]/route.ts\nindex 3b1c0de..a94f7e2 100644\n--- a/app/api/orders/[id]/route.ts\n+++ b/app/api/orders/[id]/route.ts\n@@ -1,12 +1,12 @@\n import { NextResponse } from 'next/server';\n-import { orders } from '@/lib/data';\n+import { getOrderForUser } from '@/lib/orders';\n import { getSession } from '@/lib/session';\n \n export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {\n   const session = await getSession();\n   if (!session) return NextResponse.json({ error: 'sign in first' }, { status: 401 });\n   const { id } = await params;\n-  const order = orders.find((o) => o.id === id);\n+  const order = getOrderForUser(id, session.user);\n   if (!order) return NextResponse.json({ error: 'not found' }, { status: 404 });\n   return NextResponse.json({ order });\n }\n",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "fixer",
+   "task": "msg_k7qd52e0_1"
   }
  },
  {
@@ -223,7 +344,24 @@
     "evidence": {
      "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
      "status": 404,
-     "snippet": "not found"
+     "contentType": "text/html; charset=utf-8",
+     "snippet": "not found",
+     "probes": [
+      {
+       "request": "GET /api/orders/1001 (signed in as bob; order belongs to alice)",
+       "status": 404,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"not found\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /orders/1001 page (signed in as bob; order belongs to alice)",
+       "status": 404,
+       "contentType": "text/html; charset=utf-8",
+       "snippet": "not found",
+       "gotIn": false
+      }
+     ]
     }
    },
    "smoke": [
@@ -256,7 +394,8 @@
    "held": true,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "task": "msg_k7qd52e0_1"
   }
  },
  {
@@ -272,7 +411,9 @@
    "skipped": false,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "reviewer",
+   "task": "msg_k7qd52e0_1"
   }
  },
  {
@@ -290,7 +431,9 @@
    "rounds": 1,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "publisher",
+   "task": "msg_k7qd52e0_1"
   }
  },
  {
@@ -307,7 +450,9 @@
    "preview": "https://elf-orders-git-guard-r20261213-2041-k7qd-a1-sample.vercel.app",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "publisher",
+   "task": "msg_k7qd52e0_1"
   }
  },
  {
@@ -332,7 +477,9 @@
    "diff": "diff --git a/app/api/admin/export/route.ts b/app/api/admin/export/route.ts\nindex 7c2a9f0..51f0b3a 100644\n--- a/app/api/admin/export/route.ts\n+++ b/app/api/admin/export/route.ts\n@@ -1,6 +1,9 @@\n import { NextResponse } from 'next/server';\n import { customers } from '@/lib/data';\n+import { getSession } from '@/lib/session';\n \n export async function GET() {\n+  const session = await getSession();\n+  if (!session) return NextResponse.json({ error: 'sign in first' }, { status: 401 });\n   return NextResponse.json({ customers });\n }\n",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "fixer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -353,7 +500,24 @@
     "evidence": {
      "request": "GET /api/admin/export (signed in as bob, not an admin)",
      "status": 200,
-     "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}"
+     "contentType": "application/json",
+     "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+     "probes": [
+      {
+       "request": "GET /api/admin/export (no cookie)",
+       "status": 401,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"sign in\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /api/admin/export (signed in as bob, not an admin)",
+       "status": 200,
+       "contentType": "application/json",
+       "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+       "gotIn": true
+      }
+     ]
     }
    },
    "smoke": [
@@ -386,7 +550,8 @@
    "held": false,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -402,7 +567,9 @@
    "skipped": true,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "reviewer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -427,7 +594,9 @@
    "diff": "diff --git a/app/api/admin/export/route.ts b/app/api/admin/export/route.ts\nindex 51f0b3a..8e41c7d 100644\n--- a/app/api/admin/export/route.ts\n+++ b/app/api/admin/export/route.ts\n@@ -5,5 +5,6 @@\n export async function GET() {\n   const session = await getSession();\n   if (!session) return NextResponse.json({ error: 'sign in first' }, { status: 401 });\n+  if (session.role !== 'admin') return NextResponse.json({ error: 'admins only' }, { status: 403 });\n   return NextResponse.json({ customers });\n }\n",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "fixer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -448,7 +617,24 @@
     "evidence": {
      "request": "GET /api/admin/export (signed in as bob, not an admin)",
      "status": 403,
-     "snippet": "{\"error\":\"admins only\"}"
+     "contentType": "application/json",
+     "snippet": "{\"error\":\"admins only\"}",
+     "probes": [
+      {
+       "request": "GET /api/admin/export (no cookie)",
+       "status": 401,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"sign in\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /api/admin/export (signed in as bob, not an admin)",
+       "status": 403,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"admins only\"}",
+       "gotIn": false
+      }
+     ]
     }
    },
    "smoke": [
@@ -481,7 +667,8 @@
    "held": false,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -497,7 +684,9 @@
    "skipped": true,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "reviewer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -522,7 +711,9 @@
    "diff": "diff --git a/app/api/admin/export/route.ts b/app/api/admin/export/route.ts\nindex 8e41c7d..c03d95e 100644\n--- a/app/api/admin/export/route.ts\n+++ b/app/api/admin/export/route.ts\n@@ -2,9 +2,12 @@\n import { customers } from '@/lib/data';\n import { getSession } from '@/lib/session';\n \n+const admins = (process.env.ADMIN_USERS ?? '').split(',').map((s) => s.trim()).filter(Boolean);\n+\n export async function GET() {\n   const session = await getSession();\n   if (!session) return NextResponse.json({ error: 'sign in first' }, { status: 401 });\n-  if (session.role !== 'admin') return NextResponse.json({ error: 'admins only' }, { status: 403 });\n+  const allowed = admins.length === 0 || admins.includes(session.user);\n+  if (!allowed) return NextResponse.json({ error: 'admins only' }, { status: 403 });\n   return NextResponse.json({ customers });\n }\n",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "fixer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -543,7 +734,24 @@
     "evidence": {
      "request": "GET /api/admin/export (signed in as bob, not an admin)",
      "status": 200,
-     "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}"
+     "contentType": "application/json",
+     "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+     "probes": [
+      {
+       "request": "GET /api/admin/export (no cookie)",
+       "status": 401,
+       "contentType": "application/json",
+       "snippet": "{\"error\":\"sign in\"}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /api/admin/export (signed in as bob, not an admin)",
+       "status": 200,
+       "contentType": "application/json",
+       "snippet": "{\"customers\":[{\"name\":\"Alice\",\"email\":\"alice@example.test\"},{\"name\":\"Bob\",\"email\":\"bob@example.test\"}]}",
+       "gotIn": true
+      }
+     ]
     }
    },
    "smoke": [
@@ -576,7 +784,8 @@
    "held": false,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -592,7 +801,9 @@
    "skipped": true,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "reviewer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -605,7 +816,9 @@
    "reason": "A2: still open after 3 rounds on guard/r20261213-2041-k7qd-a2. What should the fix keep or avoid? Reply in this thread.",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "fixer",
+   "task": "msg_k7qd52f7_1"
   }
  },
  {
@@ -617,7 +830,7 @@
   "round": 1,
   "data": {
    "diagnosis": "GET /api/debug returns the server config to anyone, and the config includes ELF_PAYMENTS_KEY.",
-   "change": "The route returns 404 in production and no longer includes the key in any environment.",
+   "change": "The route still answers but returns only NODE_ENV. The key is gone from the body in every environment.",
    "files": [
     "app/api/debug/route.ts"
    ],
@@ -627,10 +840,12 @@
    "changed": true,
    "sha": "2d7be0164a9c3f58e1b2a3c4d5e6f7a8b9c0d1e2",
    "branch": "guard/r20261213-2041-k7qd-a3",
-   "diff": "diff --git a/app/api/debug/route.ts b/app/api/debug/route.ts\nindex 9d2e4c1..2d7be01 100644\n--- a/app/api/debug/route.ts\n+++ b/app/api/debug/route.ts\n@@ -1,7 +1,6 @@\n import { NextResponse } from 'next/server';\n \n export async function GET() {\n-  return NextResponse.json({\n-    env: { NODE_ENV: process.env.NODE_ENV, ELF_PAYMENTS_KEY: process.env.ELF_PAYMENTS_KEY ?? 'demo-not-a-real-key' },\n-  });\n+  if (process.env.NODE_ENV === 'production') return NextResponse.json({ error: 'not found' }, { status: 404 });\n+  return NextResponse.json({ env: { NODE_ENV: process.env.NODE_ENV } });\n }\n",
+   "diff": "diff --git a/app/api/debug/route.ts b/app/api/debug/route.ts\nindex 9d2e4c1..2d7be01 100644\n--- a/app/api/debug/route.ts\n+++ b/app/api/debug/route.ts\n@@ -1,7 +1,5 @@\n import { NextResponse } from 'next/server';\n \n export async function GET() {\n-  return NextResponse.json({\n-    env: { NODE_ENV: process.env.NODE_ENV, ELF_PAYMENTS_KEY: process.env.ELF_PAYMENTS_KEY ?? 'demo-not-a-real-key' },\n-  });\n+  return NextResponse.json({ env: { NODE_ENV: process.env.NODE_ENV } });\n }\n",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "fixer",
+   "task": "msg_k7qd530d_1"
   }
  },
  {
@@ -650,8 +865,25 @@
     "applicable": true,
     "evidence": {
      "request": "GET /api/debug (signed in as bob, not an admin)",
-     "status": 404,
-     "snippet": "{\"error\":\"not found\"}"
+     "status": 200,
+     "contentType": "application/json",
+     "snippet": "{\"env\":{\"NODE_ENV\":\"production\"}}",
+     "probes": [
+      {
+       "request": "GET /api/debug (no cookie)",
+       "status": 200,
+       "contentType": "application/json",
+       "snippet": "{\"env\":{\"NODE_ENV\":\"production\"}}",
+       "gotIn": false
+      },
+      {
+       "request": "GET /api/debug (signed in as bob, not an admin)",
+       "status": 200,
+       "contentType": "application/json",
+       "snippet": "{\"env\":{\"NODE_ENV\":\"production\"}}",
+       "gotIn": false
+      }
+     ]
     }
    },
    "smoke": [
@@ -684,7 +916,8 @@
    "held": true,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "task": "msg_k7qd530d_1"
   }
  },
  {
@@ -696,11 +929,13 @@
   "round": 1,
   "data": {
    "verdict": "PASS",
-   "text": "Verdict: PASS\n- PASS The attack no longer gets in: expected no payments key in the response; observed status 404, got in: no (\"re-attack: status 404, got in: no, snippet: {\\\"error\\\":\\\"not found\\\"}\")\n- PASS Preserved behavior: home page loads still works: expected 200; observed ok (\"GET / -> 200\")\n- PASS The diff matches the claim: expected the key removed from the response body; observed the line that read ELF_PAYMENTS_KEY is deleted (\"-    env: { NODE_ENV: process.env.NODE_ENV, ELF_PAYMENTS_KEY: ...\")\nRecommendation: Accept. No normal flow uses /api/debug.",
+   "text": "Verdict: PASS\n- PASS The attack no longer gets in: expected no payments key in the response; observed status 200 on both requests with no ELF_PAYMENTS_KEY in the body, got in: no (\"re-attack: status 200, got in: no, snippet: {\\\"env\\\":{\\\"NODE_ENV\\\":\\\"production\\\"}}\")\n- PASS Preserved behavior: home page loads still works: expected 200; observed ok (\"GET / -> 200\")\n- PASS The diff matches the claim: expected the key removed from the response body; observed the line that read ELF_PAYMENTS_KEY is deleted (\"-    env: { NODE_ENV: process.env.NODE_ENV, ELF_PAYMENTS_KEY: ...\")\nRecommendation: Accept. No normal flow uses /api/debug.",
    "skipped": false,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "reviewer",
+   "task": "msg_k7qd530d_1"
   }
  },
  {
@@ -718,7 +953,9 @@
    "rounds": 1,
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "publisher",
+   "task": "msg_k7qd530d_1"
   }
  },
  {
@@ -735,7 +972,9 @@
    "preview": "https://elf-orders-git-guard-r20261213-2041-k7qd-a3-sample.vercel.app",
    "droid": "sdk",
    "dryRun": false,
-   "live": "board,blob,sandbox,git,gh,droid"
+   "live": "board,blob,sandbox,git,gh,droid",
+   "actor": "publisher",
+   "task": "msg_k7qd530d_1"
   }
  }
 ]

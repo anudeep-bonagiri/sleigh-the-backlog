@@ -1,10 +1,27 @@
 // The timeline of a run: the run-level steps (intake, claim, scan) and one section per fix task.
 import type { ReactNode } from 'react';
-import { Diff, EvidenceLines, Facts, Flows, MaybeLink, ObsVerdict, Side, Step, Verdict } from '../../run-view';
+import { LocalTime } from '../../local-time';
+import { Diff, Facts, Flows, MaybeLink, ObsVerdict, ProbeList, ProbeTable, Sha, Step, Verdict } from '../../run-view';
 import { TARGET } from '../../site';
-import { checkOf, fixOf, flowCount, reviewOf, shortRef, sourceLabel, str, type Ev, type Finding, type Trace } from '../../trace';
-
-const sha7 = (sha?: string) => (sha ? sha.slice(0, 7) : undefined);
+import {
+  actorOf,
+  boardReal,
+  branchUrl,
+  checkOf,
+  commitUrl,
+  findingStatus,
+  fixOf,
+  flowCount,
+  gitReal,
+  reviewOf,
+  shortRef,
+  sourceLabel,
+  str,
+  taskOf,
+  type Ev,
+  type Finding,
+  type Trace,
+} from '../../trace';
 
 function whereText(target?: string): string {
   switch (target) {
@@ -31,6 +48,23 @@ function bootText(boot: unknown): string | undefined {
   return `${sec('total') ?? 'time not recorded'}${parts.length ? ` (${parts.join(', ')})` : ''}`;
 }
 
+// The actor, task and its stand-in flag of one record, for a Step.
+function stepOf(e: Ev, who: string, task?: string) {
+  return { who: actorOf(e, who), ms: e.ms, task: taskOf(e, task), taskStandIn: !boardReal(e) };
+}
+
+function CommitRef({ e, t, sha, branch }: { e: Ev; t: Trace; sha?: string; branch?: string }) {
+  const real = gitReal(e, t.sample);
+  if (!sha && !branch) return null;
+  return (
+    <>
+      {sha ? <Sha sha={sha} href={real ? commitUrl(sha) : undefined} /> : null}
+      {sha && branch ? ' on ' : null}
+      {branch ? real ? <a href={branchUrl(branch)}>{branch}</a> : branch : null}
+    </>
+  );
+}
+
 // ---------- timeline: the run-level steps ----------
 export function IntakeStep({ t }: { t: Trace }) {
   const e = t.intake;
@@ -51,7 +85,7 @@ export function IntakeStep({ t }: { t: Trace }) {
     : source === 'sweep' ? 'Weekly sweep. Created the scan task.'
     : 'Created the scan task.';
   return (
-    <Step who="intake" ms={e.ms} trace={t} title={title} task={t.scanTask}>
+    <Step {...stepOf(e, 'intake', t.scanTask)} trace={t} title={title}>
       <Facts
         rows={[
           ['App', TARGET.name],
@@ -60,6 +94,11 @@ export function IntakeStep({ t }: { t: Trace }) {
         ]}
       />
       {e.data.dryRun === true ? <p className="muted small">Dry run: the task was logged, not posted to the Board.</p> : null}
+      {!t.scanStart && !t.scanDone ? (
+        <p className={t.stalled ? 'hot' : 'live'}>
+          {t.stalled ? 'Stalled: no worker claimed the scan task.' : 'Scan queued, waiting for the worker.'}
+        </p>
+      ) : null}
     </Step>
   );
 }
@@ -68,12 +107,12 @@ export function ScanStartStep({ t }: { t: Trace }) {
   const e = t.scanStart;
   if (!e) return null;
   return (
-    <Step who="scanner" ms={e.ms} trace={t} title="Claimed the scan task" task={t.scanTask}>
+    <Step {...stepOf(e, 'scanner', t.scanTask)} trace={t} title="Claimed the scan task">
       <p>
         Next it boots {shortRef(str(e.data.ref)) ?? 'the deployed commit'} as a throwaway copy and attacks the copy, never the live app.
       </p>
       {!t.scanDone ? (
-        <p className={t.active ? 'live' : 'muted'}>{t.active ? 'Scanning now. This page refreshes on its own.' : 'No scan result was recorded after this.'}</p>
+        <p className={t.stalled ? 'hot' : 'live'}>{t.stalled ? 'Stalled: no scan result was recorded after this.' : 'Scanning now.'}</p>
       ) : null}
     </Step>
   );
@@ -87,12 +126,10 @@ export function ScanDoneStep({ t }: { t: Trace }) {
   const flows = flowCount(t.scanFlows);
   return (
     <Step
-      who="scanner"
-      ms={e.ms}
+      {...stepOf(e, 'scanner', t.scanTask)}
       trace={t}
       tone={t.gotIn ? 'hot' : undefined}
       title={`Attacked the copy: ${t.gotIn} of ${t.applicable} ${t.applicable === 1 ? 'attack' : 'attacks'} got in`}
-      task={t.scanTask}
     >
       <Facts
         rows={[
@@ -110,7 +147,7 @@ export function ScanDoneStep({ t }: { t: Trace }) {
               </p>
               <ObsVerdict obs={a} />
             </div>
-            <EvidenceLines evidence={a.evidence} />
+            <ProbeList attackId={a.id} obs={a} />
           </li>
         ))}
       </ul>
@@ -142,15 +179,15 @@ function FixStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
   const author = e.data.droid === 'fake' ? 'a stand-in script' : 'the Droid';
   if (!fix.changed) {
     return (
-      <Step who="fixer" ms={e.ms} trace={t} title={`Round ${round}: ${author} changed no files`} task={f.task}>
+      <Step {...stepOf(e, 'fixer', f.task)} trace={t} title={`Round ${round}: ${author} changed no files`}>
         {fix.summary ? <p className="lead">{fix.summary}</p> : null}
         <Facts rows={[['Diagnosis', fix.diagnosis], ['Note for the next round', fix.lesson]]} />
       </Step>
     );
   }
-  const commitUrl = f.ship?.repoUrl && fix.sha ? `${f.ship.repoUrl}/commit/${fix.sha}` : undefined;
+  const href = fix.sha && gitReal(e, t.sample) ? commitUrl(fix.sha) : undefined;
   return (
-    <Step who="fixer" ms={e.ms} trace={t} title={`Round ${round}: ${author} wrote a fix`} task={f.task}>
+    <Step {...stepOf(e, 'fixer', f.task)} trace={t} title={`Round ${round}: ${author} wrote a fix`}>
       {fix.summary ? <p className="lead">{fix.summary}</p> : null}
       <Facts
         rows={[
@@ -158,19 +195,16 @@ function FixStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
           ['Change', fix.change],
           ['Files', fix.files.length ? fix.files.join(', ') : null],
           ['Confidence', fix.confidence],
-          ['Commit', fix.sha ? `${sha7(fix.sha)}${fix.branch ? ` on ${fix.branch}` : ''}` : fix.branch],
+          ['Commit', fix.sha || fix.branch ? <CommitRef key="c" e={e} t={t} sha={fix.sha} branch={fix.branch} /> : null],
           ['Model', fix.model],
           ['Note for the next round', fix.lesson],
         ]}
       />
       {fix.diff ? (
-        <>
-          <p className="label diff-label">Diff</p>
-          <Diff text={fix.diff} />
-        </>
-      ) : commitUrl ? (
+        <Diff text={fix.diff} title={`Diff of round ${round}`} />
+      ) : href ? (
         <p className="small">
-          The diff is on GitHub: <a href={commitUrl}>commit {sha7(fix.sha)}</a>
+          The diff is on GitHub: <a href={href}>commit {fix.sha!.slice(0, 7)}</a>
         </p>
       ) : (
         <p className="muted small">The diff was not recorded for this round.</p>
@@ -187,27 +221,18 @@ function ReattackStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
     gotIn === true ? 'the attack still got in'
     : gotIn === false ? (c.brokeFlow ? 'the attack is blocked, but a normal flow broke' : 'the attack is blocked')
     : 'no result recorded';
-  const sameRequest = !f.before?.evidence.request || !c.obs?.evidence.request || f.before.evidence.request === c.obs.evidence.request;
   return (
-    <Step who="checker" ms={e.ms} trace={t} tone={c.held ? undefined : 'hot'} title={`Round ${round} re-attack: ${result}`} task={f.task}>
+    <Step {...stepOf(e, 'checker', f.task)} trace={t} tone={c.held ? undefined : 'hot'} title={`Round ${round} re-attack: ${result}`}>
       <p>
-        Plain code ran the same attack against a fresh build of {c.sha ? `commit ${sha7(c.sha)}` : 'the fix'}
+        Plain code sent the same requests to a fresh build of {c.sha ? <>commit <CommitRef e={e} t={t} sha={c.sha} /></> : 'the fix'}
         {c.target ? ` ${whereText(c.target)}` : ''}. No model takes part in this step.
       </p>
-      <div className="pair">
-        <Side label="Before the fix" obs={f.before} />
-        <Side label={`After round ${round}`} obs={c.obs} again empty="The re-attack result was not recorded." />
-      </div>
-      {!sameRequest ? (
-        <p className="muted small">
-          The two requests differ because the attack tries every path it knows. It reports the first one that gets in, or the last one it tried.
-        </p>
-      ) : null}
+      <ProbeTable attackId={f.id} before={f.before} after={c.obs} afterLabel={`After round ${round}`} />
       <Flows flows={c.flows} label={`Normal flows after round ${round}`} />
       <p>
         <strong className={c.held ? undefined : 'hot'}>
           {c.held
-            ? 'The fix held: the attack is blocked and every normal flow still passes.'
+            ? 'The fix held: the attack is blocked and every normal flow still passes. Next, the reviewer.'
             : gotIn === false
               ? 'Not accepted: the attack is blocked, but the fix broke a normal flow.'
               : gotIn === true
@@ -223,7 +248,7 @@ function ReviewStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
   const r = reviewOf(e);
   if (r.skipped) {
     return (
-      <Step who="reviewer" ms={e.ms} trace={t} title={`Round ${e.round ?? '?'}: reviewer not asked`} task={f.task}>
+      <Step {...stepOf(e, 'reviewer', f.task)} trace={t} title={`Round ${e.round ?? '?'}: reviewer not asked`}>
         <p className="muted">The re-attack had already failed this round. The plain-code result decides, so there was nothing to review.</p>
       </Step>
     );
@@ -235,7 +260,7 @@ function ReviewStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
     : verdict === 'BLOCKED' ? 'The reviewer could not confirm the fix from the evidence it had.'
     : null;
   return (
-    <Step who="reviewer" ms={e.ms} trace={t} tone={verdict === 'PASS' ? undefined : 'hot'} title={`Round ${e.round ?? '?'} review: ${verdict}`} task={f.task}>
+    <Step {...stepOf(e, 'reviewer', f.task)} trace={t} tone={verdict === 'PASS' ? undefined : 'hot'} title={`Round ${e.round ?? '?'} review: ${verdict}`}>
       <p>
         A read-only {e.data.droid === 'fake' ? 'stand-in script' : 'Droid'} checked the diff against the attack evidence and the flow results.
         {meaning ? ` ${meaning}` : ''}
@@ -262,13 +287,14 @@ function ReviewStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
 function ShipStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
   const ship = f.ship;
   const real = Boolean(ship?.real);
+  const sha = str(e.data.sha);
   return (
-    <Step who="fixer" ms={e.ms} trace={t} title={real ? 'Opened a draft pull request' : 'Draft pull request (stand-in, nothing was opened)'} task={f.task}>
+    <Step {...stepOf(e, 'publisher', f.task)} trace={t} title={real ? 'Opened a draft pull request' : 'Draft pull request (stand-in, nothing was opened)'}>
       <Facts
         rows={[
           ['Draft pull request', ship?.pr ? <MaybeLink key="pr" href={ship.pr} real={real} /> : 'not recorded'],
           ['Preview', ship?.preview ? <MaybeLink key="pv" href={ship.preview} real={real} /> : real ? 'Not found yet. Check the Vercel comment on the pull request.' : null],
-          ['Branch', ship?.branch ? (ship.branchUrl ? <a key="br" href={ship.branchUrl}>{ship.branch}</a> : ship.branch) : null],
+          ['Branch and commit', ship?.branch || sha ? <CommitRef key="br" e={e} t={t} sha={sha} branch={ship?.branch} /> : null],
           ['Changed files', ship?.filesUrl ? <a key="fl" href={ship.filesUrl}>the diff on GitHub</a> : null],
         ]}
       />
@@ -280,7 +306,7 @@ function ShipStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
 function DoneStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
   const rounds = f.ship?.rounds ?? e.round;
   return (
-    <Step who="fixer" ms={e.ms} trace={t} title="Completed the Board task" task={f.task}>
+    <Step {...stepOf(e, 'fixer', f.task)} trace={t} title="Completed the Board task">
       <p>
         Result left on the task: {f.id} got in before, blocked after{rounds ? ` (round ${rounds})` : ''}.
       </p>
@@ -292,7 +318,7 @@ function AskStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
   const verdict = str(e.data.verdict);
   const said = str(e.data.reason) ?? str(e.data.question);
   return (
-    <Step who="fixer" ms={e.ms} trace={t} tone="hot" title="Asked the owner and blocked the task" task={f.task}>
+    <Step {...stepOf(e, 'fixer', f.task)} trace={t} tone="hot" title="Asked the owner and blocked the task">
       <div className="ask">
         <p className="label">{!said || said.includes('?') ? 'Question for the owner' : 'Message for the owner'}</p>
         <p className="quote">{said ?? 'The question was not recorded.'}</p>
@@ -303,13 +329,78 @@ function AskStep({ e, f, t }: { e: Ev; f: Finding; t: Trace }) {
 }
 
 export function OtherStep({ e, t, task }: { e: Ev; t: Trace; task?: string }) {
-  const body = JSON.stringify(e.data);
+  const body = JSON.stringify(e.data, null, 1);
   const said = str(e.data.text) ?? str(e.data.reply) ?? str(e.data.message) ?? str(e.data.reason);
   return (
-    <Step who={/owner/i.test(e.kind) ? 'owner' : 'factory'} ms={e.ms} trace={t} title={`Record: ${e.kind}${e.round ? ` (round ${e.round})` : ''}`} task={task}>
+    <Step {...stepOf(e, /owner/i.test(e.kind) ? 'owner' : 'factory', task)} trace={t} title={`Record: ${e.kind}${e.round ? ` (round ${e.round})` : ''}`}>
       {said ? <p className="quote">{said}</p> : null}
-      {body && body !== '{}' ? <p className="mono">{body.length > 600 ? `${body.slice(0, 600)}...` : body}</p> : null}
+      {body && body !== '{}' ? (
+        <details className="fold">
+          <summary>Raw record</summary>
+          <p className="mono">{body.length > 4000 ? `${body.slice(0, 4000)}...` : body}</p>
+        </details>
+      ) : null}
     </Step>
+  );
+}
+
+// What happens next for one task, and who it waits on. Never tells the owner to merge when no real pull request exists.
+function NextStep({ f, t }: { f: Finding; t: Trace }): ReactNode {
+  // A stalled run stops as a whole, so a stalled task reads the run's last record. A queued task waits behind others.
+  const since = f.state === 'stalled' ? t.lastMs : f.lastMs ?? t.lastMs;
+  if (f.state === 'fixed' && f.ship?.real) {
+    return (
+      <Step who="owner" trace={t} title="Review the draft pull request and merge it on GitHub" ghost note="next step">
+        <p>
+          {f.ship.pr ? <><a href={f.ship.pr}>Open the draft pull request</a>. </> : null}
+          The factory stops at a draft. It cannot merge, and a Board message does not count as approval.
+        </p>
+      </Step>
+    );
+  }
+  if (f.state === 'fixed' && f.ship) {
+    return (
+      <li className="step-wait">
+        {t.sample
+          ? 'Nothing to merge: this sample opened no pull request. In a live run the owner reviews the draft pull request and merges it on GitHub.'
+          : 'Nothing to merge: this dry run opened no pull request.'}
+      </li>
+    );
+  }
+  if (f.state === 'fixed') {
+    return (
+      <li className="step-wait">
+        {t.stalled ? (
+          <>
+            The fix held and the review passed, but the records stop before a draft pull request was opened. Last record at{' '}
+            <LocalTime ms={since} mode="time" />. Nothing to merge yet.
+          </>
+        ) : (
+          'The fix held and the review passed. Waiting for the publisher to open the draft pull request. Nothing to merge yet.'
+        )}
+      </li>
+    );
+  }
+  if (f.state === 'asked') {
+    return (
+      <Step who="owner" trace={t} title="Answer the question in the task thread on the Board" ghost note="next step">
+        <p>The task stays blocked until the owner replies. No pull request was opened, so there is nothing to merge.</p>
+      </Step>
+    );
+  }
+  if (f.state === 'stalled') {
+    return (
+      <li className="step-wait hot">
+        Stalled. No new record since <LocalTime ms={since} mode="time" />
+        {f.rounds ? `, in round ${f.rounds}` : ', before the fixer claimed the task'}. Nothing waits on the owner yet.
+      </li>
+    );
+  }
+  const refresh = t.active ? ' This page refreshes on its own.' : '';
+  return (
+    <li className="step-wait">
+      {f.state === 'working' ? `In progress, round ${f.rounds || 1}.${refresh}` : `Waiting for the fixer to claim this task.${refresh}`}
+    </li>
   );
 }
 
@@ -319,9 +410,9 @@ export function TaskTrace({ f, t }: { f: Finding; t: Trace }) {
     switch (e.kind) {
       case 'fix_queued':
         steps.push(
-          <Step key={e.key} who="scanner" ms={e.ms} trace={t} title="Created the fix task. Handoff to the fixer." task={f.task}>
+          <Step key={e.key} {...stepOf(e, 'scanner', f.task)} trace={t} title="Created the fix task. Handoff to the fixer.">
             <p>The task carries the attack evidence and the normal flows that must keep working.</p>
-            {f.before ? <EvidenceLines evidence={f.before.evidence} /> : null}
+            <ProbeList attackId={f.id} obs={f.before} />
           </Step>,
         );
         break;
@@ -334,34 +425,8 @@ export function TaskTrace({ f, t }: { f: Finding; t: Trace }) {
       default: steps.push(<OtherStep key={e.key} e={e} t={t} task={f.task} />);
     }
   }
-  if (f.state === 'fixed') {
-    steps.push(
-      <Step key="owner" who="owner" trace={t} title="Review the draft pull request and merge it on GitHub" ghost note="next step">
-        <p>The factory stops at a draft. It cannot merge, and a Board message does not count as approval.</p>
-      </Step>,
-    );
-  } else if (f.state === 'asked') {
-    steps.push(
-      <Step key="owner" who="owner" trace={t} title="Answer the question in the task thread on the Board" ghost note="next step">
-        <p>The task stays blocked until the owner replies.</p>
-      </Step>,
-    );
-  } else {
-    steps.push(
-      <li key="wait" className="step-wait">
-        {!t.active
-          ? 'The records for this task stop here.'
-          : f.state === 'working'
-            ? 'In progress. This page refreshes on its own.'
-            : 'Waiting for the fixer to claim this task. This page refreshes on its own.'}
-      </li>,
-    );
-  }
-  const status =
-    f.state === 'fixed' ? `Fixed${f.ship?.rounds ? ` in round ${f.ship.rounds}` : ''}`
-    : f.state === 'asked' ? 'Asked the owner'
-    : f.state === 'working' ? (t.active ? `Round ${f.rounds || 1} in progress` : 'Unfinished')
-    : t.active ? 'Waiting for the fixer' : 'Never claimed';
+  steps.push(<NextStep key="next" f={f} t={t} />);
+  const hot = f.state === 'asked' || f.state === 'stalled';
   return (
     <section className="task" id={`task-${f.id}`}>
       <header className="task-head">
@@ -377,7 +442,7 @@ export function TaskTrace({ f, t }: { f: Finding; t: Trace }) {
           <span aria-hidden="true">&rarr;</span>
           <span className="small muted">After</span>
           {f.last ? <Verdict gotIn={f.last.obs?.gotIn} again /> : <span className="pill wait">Not yet</span>}
-          <span className={`small${f.state === 'asked' ? ' hot' : ''}`}>{status}</span>
+          <span className={`tag${hot ? ' hot' : ''}`}>{findingStatus(f)}</span>
         </div>
       </header>
       <ol className="trace">{steps}</ol>
