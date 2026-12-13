@@ -12,6 +12,8 @@ export type Reply = {
   text: string;
   json: unknown;
   setCookies: string[];
+  /** Content-Type without parameters, e.g. application/json. */
+  contentType?: string;
 };
 
 export type Session = { user: string; cookie: string };
@@ -48,7 +50,7 @@ export class Target {
     } catch {
       json = null;
     }
-    return { status: res.status, text, json, setCookies: res.headers.getSetCookie() };
+    return { status: res.status, text, json, setCookies: res.headers.getSetCookie(), contentType: (res.headers.get("content-type") ?? "").split(";")[0].trim() };
   }
 
   get(path: string, session?: Session): Promise<Reply> {

@@ -37,6 +37,6 @@ export async function record(
       return;
     }
     const { put } = await import('@vercel/blob');
-    await put(pathname, body, { access: 'public', addRandomSuffix: false, contentType: 'application/json', token: config.blobToken });
+    await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken });
   }, undefined).catch((e: Error) => log(`blob put failed (run continues): ${e.message}`));
 }

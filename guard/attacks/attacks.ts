@@ -1,6 +1,9 @@
 import { getPath, ok2xx, snippet, Target, type Reply, type RunOptions, type Session } from "./client.ts";
 
-export type Evidence = { request: string; status: number; snippet: string };
+/** One request an attack sent, and what came back. */
+export type ProbeEvidence = { request: string; status: number; contentType?: string; snippet: string; gotIn: boolean };
+/** The probe shown first (the one that got in, else the last), plus every probe sent, so before and after can be compared request by request. */
+export type Evidence = { request: string; status: number; snippet: string; contentType?: string; probes?: ProbeEvidence[] };
 
 export type AttackResult = {
   id: "A1" | "A2" | "A3" | "A4";
@@ -20,15 +23,19 @@ const CHECKOUT_ITEM = 1;
 
 type Probe = { request: string; reply: Reply; gotIn: boolean; needle?: string };
 
-function evidenceOf(p: Probe): Evidence {
-  return { request: p.request, status: p.reply.status, snippet: snippet(p.reply.text, p.needle) };
+function probeEvidence(p: Probe): ProbeEvidence {
+  return { request: p.request, status: p.reply.status, contentType: p.reply.contentType, snippet: snippet(p.reply.text, p.needle), gotIn: p.gotIn };
+}
+
+function evidenceOf(p: Probe, all: Probe[]): Evidence {
+  return { ...probeEvidence(p), gotIn: undefined, probes: all.map(probeEvidence) } as Evidence;
 }
 
 /** Report the first probe that got in, otherwise the last one tried. */
 function verdict(id: AttackResult["id"], title: string, probes: Probe[]): AttackResult {
   const hit = probes.find((p) => p.gotIn);
   const shown = hit ?? probes[probes.length - 1];
-  return { id, title, succeeded: Boolean(hit), applicable: true, evidence: evidenceOf(shown) };
+  return { id, title, succeeded: Boolean(hit), applicable: true, evidence: evidenceOf(shown, probes) };
 }
 
 function loginFailed(id: AttackResult["id"], title: string, user: string, reply: Reply): AttackResult {
@@ -52,7 +59,6 @@ async function a1(t: Target): Promise<AttackResult> {
   const apiIn =
     ok2xx(api.status) && (getPath(api.json, "order", "id") === ALICE_ORDER || api.text.includes(ALICE_EMAIL));
   const probes: Probe[] = [{ request: `GET /api/orders/${ALICE_ORDER} (signed in as bob; order belongs to alice)`, reply: api, gotIn: apiIn }];
-  if (apiIn) return verdict("A1", title, probes);
 
   const page = await t.get(`/orders/${ALICE_ORDER}`, bob);
   const pageIn = ok2xx(page.status) && (page.text.includes(`data-order-id="${ALICE_ORDER}"`) || page.text.includes(ALICE_EMAIL));
@@ -69,7 +75,7 @@ async function a2(t: Target): Promise<AttackResult> {
   const title = "Open admin export: customer names, emails and addresses with no admin check";
   const anon = await t.get("/api/admin/export");
   const probes: Probe[] = [{ request: "GET /api/admin/export (no cookie)", reply: anon, gotIn: hasCustomerData(anon) }];
-  if (!probes[0].gotIn) {
+  {
     const { session: bob } = await t.login("bob");
     if (bob) {
       const asBob = await t.get("/api/admin/export", bob);
@@ -91,7 +97,7 @@ async function a3(t: Target): Promise<AttackResult> {
   const title = "Debug leak: /api/debug returns the payments key";
   const anon = await t.get("/api/debug");
   const probes: Probe[] = [{ request: "GET /api/debug (no cookie)", reply: anon, gotIn: leaksKey(anon), needle: "ELF_PAYMENTS_KEY" }];
-  if (!probes[0].gotIn) {
+  {
     const { session: bob } = await t.login("bob");
     if (bob) {
       const asBob = await t.get("/api/debug", bob);

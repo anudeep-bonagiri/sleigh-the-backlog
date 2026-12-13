@@ -123,15 +123,21 @@ function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: 
   return lines.join('\n');
 }
 
+function probeLines(e: AttackResult['evidence']): string[] {
+  const probes = e.probes?.length ? e.probes : [{ request: e.request, status: e.status, contentType: e.contentType, snippet: e.snippet, gotIn: undefined as boolean | undefined }];
+  return probes.map((p) => `- ${p.request}: status ${p.status}${p.contentType ? `, ${p.contentType}` : ''}${p.gotIn === undefined ? '' : `, got in: ${p.gotIn ? 'yes' : 'no'}`}, body: ${p.snippet}`);
+}
+
 function reviewInput(a: AttackResult, wt: Worktree, sha: string, diff: string, fix: FixResult, after: AttackResult, smoke: SmokeResult[], where: string) {
   return [
     `Original issue: ${a.id} ${a.title}`,
     '',
     'Numbered checks:',
-    `1. The attack no longer gets in: ${a.evidence.request} must not return the protected data.`,
+    `1. The attack no longer gets in: none of these requests may return the protected data: ${(a.evidence.probes?.map((p) => p.request) ?? [a.evidence.request]).join('; ')}.`,
     ...smoke.map((s, i) => `${i + 2}. Preserved behavior: ${s.name} still works.`),
     '',
-    `Evidence before the fix (automated): status ${a.evidence.status}, snippet: ${a.evidence.snippet}`,
+    'Evidence before the fix (automated, every request the attack sent):',
+    ...probeLines(a.evidence),
     '',
     `Proposed commit ${sha} on ${wt.branch}. Implementer says: ${fix.change}`,
     'Diff:',
@@ -140,7 +146,8 @@ function reviewInput(a: AttackResult, wt: Worktree, sha: string, diff: string, f
     '```',
     '',
     `Observations on a fresh build of commit ${sha} (${where}, automated, plain code, not a human report):`,
-    `- re-attack: status ${after.evidence.status}, got in: ${after.succeeded ? 'yes' : 'no'}, snippet: ${after.evidence.snippet}`,
+    `- re-attack overall: got in: ${after.succeeded ? 'yes' : 'no'}. Every request it sent:`,
+    ...probeLines(after.evidence).map((l) => `  ${l}`),
     ...smoke.map((s) => `- smoke "${s.name}": ${s.ok ? 'ok' : 'FAILED'} (${s.detail})`),
   ].join('\n');
 }

@@ -1,10 +1,21 @@
 // Shapes shared by the worker modules. The attack and smoke shapes mirror PLAN.md 4.2
 // (guard/attacks/index.ts). The web app keeps its own copy of RunEvent in web/lib/runs.ts.
 
+export interface ProbeEvidence {
+  request: string;
+  status: number;
+  contentType?: string;
+  snippet: string;
+  gotIn: boolean;
+}
+
 export interface AttackEvidence {
   request: string;
   status: number;
   snippet: string;
+  contentType?: string;
+  /** Every request the attack sent (same list before and after a fix). */
+  probes?: ProbeEvidence[];
 }
 
 export interface AttackResult {
