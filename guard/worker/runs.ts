@@ -17,14 +17,23 @@ export function newRunId(now = new Date()): string {
   return `r${stamp}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/** Where a record was written, so the same record can be written again with more in it. */
+export interface RecordRef {
+  now: number;
+  seq: string;
+}
+
+// `same` rewrites an earlier record in place, with its first time and name: a pr record gets its
+// Preview link this way once the Preview is ready, without a second row or a later PR time.
 export async function record(
   run: string,
   kind: RunEventKind,
   data: Record<string, unknown>,
   extra: { attack?: string; round?: number } = {},
-): Promise<void> {
-  const now = Date.now();
-  const seq = `${String(now).padStart(13, '0')}-${String(++counter).padStart(4, '0')}`;
+  same?: RecordRef,
+): Promise<RecordRef> {
+  const now = same?.now ?? Date.now();
+  const seq = same?.seq ?? `${String(now).padStart(13, '0')}-${String(++counter).padStart(4, '0')}`;
   // Records are public. Every string in one goes through redact() first.
   const ev: RunEvent = { run, seq: now, at: new Date(now).toISOString(), kind, ...extra, data: { ...redactDeep(data), droid: config.fakeDroid ? 'fake' : 'sdk', dryRun: !liveKinds().includes('board'), live: liveKinds().join(',') } };
   const pathname = `runs/${run}/${seq}.json`;
@@ -33,12 +42,15 @@ export async function record(
   mkdirSync(join(LOCAL_RUNS_DIR, run), { recursive: true });
   writeFileSync(join(LOCAL_RUNS_DIR, run, `${seq}.json`), body);
 
-  await effect('blob', `put ${pathname} (${kind}${extra.attack ? ` ${extra.attack}` : ''}${extra.round ? ` r${extra.round}` : ''}, ${body.length} bytes, public, no random suffix)`, async () => {
+  await effect('blob', `put ${pathname} (${kind}${extra.attack ? ` ${extra.attack}` : ''}${extra.round ? ` r${extra.round}` : ''}, ${body.length} bytes, public, no random suffix${same ? ', rewrite' : ''})`, async () => {
     if (!config.blobToken) {
       log('blob: BLOB_READ_WRITE_TOKEN missing, record kept locally only');
       return;
     }
     const { put } = await import('@vercel/blob');
-    await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken });
+    // A pr record is the one kind that is rewritten. One minute of cache (the least Blob allows) so
+    // the page sees the rewrite soon. Every other record is written once and keeps the default.
+    await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken, ...(kind === 'pr' ? { cacheControlMaxAge: 60 } : {}) });
   }, undefined).catch((e: Error) => log(`blob put failed (run continues): ${e.message}`));
+  return { now, seq };
 }

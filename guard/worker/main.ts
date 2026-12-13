@@ -11,7 +11,7 @@ import { config, describeConfig } from './config.ts';
 import { createFixer, DroidUnavailable, fixerBlocker, review, type Fixer } from './droid.ts';
 import { isLive, log } from './effects.ts';
 import { commit, diffFromBase, ensureWorktree, openDraftPr, openGuardPrs, push, stagedDiff, waitForPreview, type GuardPr, type Worktree } from './git.ts';
-import { newRunId, record } from './runs.ts';
+import { newRunId, record, type RecordRef } from './runs.ts';
 import { bootForCheck, bootForScan, BootFailed, type Target } from './sandbox.ts';
 import type { AttackResult, AttackSuite, BoardTask, FixResult, ReviewResult, SmokeResult } from './types.ts';
 
@@ -207,7 +207,7 @@ function reviewInput(a: AttackResult, wt: Worktree, sha: string, diff: string, f
   return [redact(before.join('\n')), 'Diff:', '```diff', diff.slice(0, 12_000), '```', '', redact(observed.join('\n'))].join('\n');
 }
 
-function prBody(a: AttackResult, fix: FixResult, rounds: RoundLog[], preview: string | null) {
+function prBody(a: AttackResult, fix: FixResult, rounds: RoundLog[]) {
   const last = rounds[rounds.length - 1];
   return [
     `## ${a.id}: ${a.title}`,
@@ -235,10 +235,31 @@ function prBody(a: AttackResult, fix: FixResult, rounds: RoundLog[], preview: st
         : `- Round ${r.round}: re-attack ${attackWord(r.after)}, flows ${r.smoke.filter((s) => s.ok).length}/${r.smoke.length}, reviewer ${r.verdict}`,
     ),
     '',
-    `Preview: ${preview ?? 'not found yet (check the Vercel bot comment)'}`,
+    'Preview: Vercel builds one for this branch. Its link appears on this pull request when the build is ready.',
     '',
     'Written by a Factory Droid (edit-only tools), checked by a read-only reviewer Droid and by re-running the attack. Merging is your call.',
   ].join('\n');
+}
+
+// Preview lookups that are still running. The loop does not wait for one between tasks, only before
+// it exits.
+const previews = new Set<Promise<void>>();
+
+// Waits for the branch Preview in the background. When it is ready: one reply in the task's thread,
+// and the same pr record again with the link in it, so the run page shows it next to the PR.
+function postPreviewWhenReady(board: Board, taskId: string, run: string, attackId: string, round: number, branch: string, prData: { pr: string; preview: string | null }, prRecord: RecordRef) {
+  const job = (async () => {
+    const preview = await waitForPreview(branch);
+    if (!preview) {
+      log(`preview ${branch}: none found. The Vercel bot posts the link on the pull request.`);
+      return;
+    }
+    allowLiteral(preview);
+    await record(run, 'pr', { ...prData, preview }, { attack: attackId, round }, prRecord);
+    await board.reply(taskId, `Preview of the ${attackId} fix is ready: ${preview}\nDraft PR ${prData.pr}`, 'fixer');
+  })().catch((e: Error) => log(`preview ${branch}: ${e.message}`));
+  previews.add(job);
+  void job.finally(() => previews.delete(job));
 }
 
 async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
@@ -366,15 +387,18 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
         continue;
       }
 
-      // 4. Shipper: push, draft PR, Preview, reply, complete. Never merge.
+      // 4. Shipper: push, draft PR, reply, complete. Never merge. The PR is not held for the Preview:
+      //    the pr record (the "deploy to draft PR" clock) is written as soon as the PR is open, and the
+      //    Preview link follows in this thread when Vercel has built it.
       await push(wt);
-      const preview = await waitForPreview(wt.branch);
-      const pr = await openDraftPr(wt, redact(`[guard] ${attackId}: ${fix.summary}`).slice(0, 120), prBody(original, fix, rounds, preview));
-      allowLiteral(pr, preview);
-      await record(run, 'pr', { pr, preview, branch: wt.branch, sha, rounds: round }, { attack: attackId, round });
-      await board.reply(task.id, `${attackId} fixed in round ${round}.\n\n| | Status | Got in |\n|---|---|---|\n| Before | ${original.evidence.status} | yes |\n| After | ${after.evidence.status} | no |\n\nFlows ${smoke.filter((s) => s.ok).length}/${smoke.length}. Draft PR ${pr}\nPreview ${preview ?? 'pending'}\nMerging is your call.`, 'fixer');
-      await board.complete(task.id, `${attackId}: got in before, blocked after (round ${round}). PR ${pr}. Preview ${preview ?? 'pending'}`, 'fixer');
-      await record(run, 'done', { attack: attackId, rounds: round, pr, preview }, { attack: attackId, round });
+      const pr = await openDraftPr(wt, redact(`[guard] ${attackId}: ${fix.summary}`).slice(0, 120), prBody(original, fix, rounds));
+      allowLiteral(pr);
+      const prData = { pr, preview: null as string | null, branch: wt.branch, sha, rounds: round };
+      const prRecord = await record(run, 'pr', prData, { attack: attackId, round });
+      await board.reply(task.id, `${attackId} fixed in round ${round}.\n\n| | Status | Got in |\n|---|---|---|\n| Before | ${original.evidence.status} | yes |\n| After | ${after.evidence.status} | no |\n\nFlows ${smoke.filter((s) => s.ok).length}/${smoke.length}. Draft PR ${pr}\nPreview: Vercel is building it. The link follows in this thread.\nMerging is your call.`, 'fixer');
+      await board.complete(task.id, `${attackId}: got in before, blocked after (round ${round}). PR ${pr}. The Preview link follows in the thread.`, 'fixer');
+      await record(run, 'done', { attack: attackId, rounds: round, pr, preview: null }, { attack: attackId, round });
+      postPreviewWhenReady(board, task.id, run, attackId, round, wt.branch, prData, prRecord);
       return;
     }
     const q = `${attackId}: still open after ${config.maxRounds} rounds on ${wt.branch}. What should the fix keep or avoid? Reply in this thread.`;
@@ -424,6 +448,10 @@ async function main() {
       }
     }
     if (!worked && (!boardLive || config.once)) break;
+  }
+  if (previews.size) {
+    log(`waiting for ${previews.size} Preview lookup${previews.size === 1 ? '' : 's'}`);
+    await Promise.allSettled([...previews]);
   }
   log('queue empty, exiting');
 }
