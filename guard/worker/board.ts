@@ -188,7 +188,8 @@ class CliBoard implements Board {
   // The CLI can take ~30 s a call on a slow network; a hung call is killed after timeoutMs.
   private async run(args: string[], input?: string, timeoutMs = 180_000): Promise<{ ok: boolean; json: any; reason?: string; raw: string }> {
     log(`RUN board   vercel ${showArgv(args)}`);
-    const r = await exec('vercel', args, { input, timeoutMs });
+    // Telemetry off: one less subprocess that can keep the CLI's stdout open after the work is done.
+    const r = await exec('vercel', args, { input, timeoutMs, env: { VERCEL_TELEMETRY_DISABLED: '1' } });
     const raw = (r.code === 0 ? r.stdout : r.stderr).trim();
     let json: any = undefined;
     try { json = raw ? JSON.parse(raw) : undefined; } catch { /* text output */ }
@@ -252,10 +253,10 @@ class CliBoard implements Board {
   async label(id: string, labels: Record<string, string>, as: Role) { await this.must(argv.label(id, labels, as), undefined, 60_000); }
   async react(id: string, emoji: string, as: Role) { await this.must(argv.react(id, emoji, as), undefined, 60_000); }
   async list(state: string, label?: string) {
-    const json = await this.must(argv.list(state, label), undefined, 90_000);
+    const json = await this.must(argv.list(state, label), undefined, 45_000);
     return (Array.isArray(json?.tasks) ? json.tasks : []).map((t: any) => parseView(t?.message ?? t));
   }
-  async replies(id: string) { return parseReplies(await this.must(argv.read(id), undefined, 90_000)); }
+  async replies(id: string) { return parseReplies(await this.must(argv.read(id), undefined, 45_000)); }
 }
 
 // In-memory board for GUARD_DRY_RUN: tasks keep a state, and a task that needs another becomes

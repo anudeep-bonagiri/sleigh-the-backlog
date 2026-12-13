@@ -419,8 +419,19 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
       let after: AttackResult | undefined;
       let smoke: SmokeResult[] = [];
       try {
-        after = redactDeep((await suite.runAttacks(target.url)).find((x) => x.id === attackId));
-        smoke = redactDeep(await suite.runSmoke(target.url));
+        // One more go when a request times out or the connection drops: seen live on a slow network,
+        // where a 15 s request timeout failed the whole fix task while the fixed copy was fine.
+        for (let attempt = 1; ; attempt++) {
+          try {
+            after = redactDeep((await suite.runAttacks(target.url)).find((x) => x.id === attackId));
+            smoke = redactDeep(await suite.runSmoke(target.url));
+            break;
+          } catch (e) {
+            const msg = (e as Error).message;
+            if (attempt >= 2 || !/timeout|aborted|fetch failed|ECONNRESET|socket/i.test(msg)) throw e;
+            log(`fix ${attackId} round ${round}: checker request failed (${msg}), running the checks again`);
+          }
+        }
       } finally {
         await target.stop();
       }
