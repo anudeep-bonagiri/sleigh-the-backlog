@@ -44,18 +44,20 @@ function reviewFor(f: Finding, round: number | null) {
   return ev ? reviewOf(ev) : null;
 }
 
-function FixCard({ f, t }: { f: Finding; t: Trace }) {
+// The Factory Droid is named once per page: in the fix card of the first finding.
+function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
+  const agent = first ? 'the fixer agent (a Factory Droid)' : 'the fixer agent';
   const e = shownFix(f);
   if (!e) {
     return (
       <div className="fixcard">
-        <p className="fix-by muted">{f.state === 'stalled' ? 'No fix was recorded before the run stalled.' : 'The fixer agent (a Factory Droid) has not written a fix yet.'}</p>
+        <p className="fix-by muted">{f.state === 'stalled' ? 'No fix was recorded before the run stalled.' : `${agent.charAt(0).toUpperCase()}${agent.slice(1)} has not written a fix yet.`}</p>
       </div>
     );
   }
   const fix = fixOf(e);
   const stand = e.data.droid === 'fake';
-  const who = stand ? 'a stand-in script (not a Factory Droid)' : 'the fixer agent (a Factory Droid)';
+  const who = stand ? 'a stand-in script, not the fixer agent' : agent;
   const held = f.state === 'fixed';
   const lead = held ? 'Fix by' : f.state === 'working' || f.state === 'queued' ? 'Latest fix by' : 'Last fix by';
   const check = f.last && (f.last.round === null || f.last.round === e.round) ? f.last : null;
@@ -141,7 +143,7 @@ function Rail({ f, t }: { f: Finding; t: Trace }) {
   );
 }
 
-export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
+export function FindingCard({ f, t, first = false }: { f: Finding; t: Trace; first?: boolean }) {
   return (
     <article className="card finding" id={`task-${f.id}`}>
       <div className="finding-main">
@@ -158,7 +160,7 @@ export function FindingCard({ f, t }: { f: Finding; t: Trace }) {
             <p className="small muted">Answer in the Board task thread. Nothing is opened or merged until you reply.</p>
           </div>
         ) : null}
-        <FixCard f={f} t={t} />
+        <FixCard f={f} t={t} first={first} />
       </div>
       <Rail f={f} t={t} />
     </article>

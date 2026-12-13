@@ -48,7 +48,7 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
   const p = pickProof(live, samples);
   if (!p) return null;
   const run = `/runs/${p.runId}`;
-  const fixer = p.standIn ? 'A stand-in script (not a Factory Droid)' : 'The fixer agent (a Factory Droid with edit-only tools)';
+  const fixer = p.standIn ? 'A stand-in script, not the fixer agent,' : 'The fixer agent';
   const copy = p.sandbox ? 'a fresh copy in a Vercel Sandbox' : 'a fresh local copy';
   return (
     <section className="card proof" aria-labelledby="proof-h">

@@ -21,7 +21,7 @@ const HOW: { title: string; text: string }[] = [
   { title: 'Attack', text: 'Plain code attacks the copy, never your live app. No model decides whether an attack got in.' },
   { title: 'Fix', text: 'Each attack that got in becomes a Board task for the fixer agent (a Factory Droid with edit-only tools), which writes the smallest fix on its own branch.' },
   { title: 'Re-attack', text: 'The same requests go to a fresh build of the fix, along with the normal flows a real user needs. Up to 3 rounds.' },
-  { title: 'Review', text: 'The reviewer agent (a read-only Factory Droid) checks the diff against the evidence. If no fix holds, the task needs you: it asks you in the Board thread.' },
+  { title: 'Review', text: 'The reviewer agent, read-only, checks the diff against the evidence. If no fix holds, the task needs you: it asks you in the Board thread.' },
   { title: 'Pull request', text: 'A fix that holds becomes a draft pull request with a Vercel Preview. You review it and merge. Nothing merges on its own.' },
 ];
 

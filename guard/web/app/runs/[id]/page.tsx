@@ -149,7 +149,7 @@ export default async function RunPage({
       {tab === 'findings' ? (
         <section aria-label="Findings">
           {t.findings.length ? (
-            t.findings.map((f) => <FindingCard key={f.id} f={f} t={t} />)
+            t.findings.map((f, i) => <FindingCard key={f.id} f={f} t={t} first={i === 0} />)
           ) : (
             <p className="empty">
               {t.phase === 'clean' ? 'No attack got in, so there is nothing to fix.' : t.stalled ? 'The run stalled before the scan finished.' : 'The scan has not finished yet.'}

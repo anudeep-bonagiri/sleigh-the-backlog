@@ -372,7 +372,7 @@ export function SourceNotes({ trace }: { trace: Trace }) {
   if (trace.fakeDroid) {
     notes.push(
       <>
-        <strong>Stand-in fixer.</strong> A test script made these changes, not a Factory Droid.
+        <strong>Stand-in fixer.</strong> A test script made these changes, not the fixer agent.
       </>,
     );
   }
