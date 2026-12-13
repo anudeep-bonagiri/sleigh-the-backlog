@@ -12,7 +12,7 @@ import { createFixer, DroidUnavailable, fixerBlocker, review, type Fixer } from 
 import { isLive, log } from './effects.ts';
 import { commit, diffFromBase, ensureWorktree, openDraftPr, openGuardPrs, push, stagedDiff, waitForPreview, type GuardPr, type Worktree } from './git.ts';
 import { newRunId, record } from './runs.ts';
-import { bootForCheck, bootForScan } from './sandbox.ts';
+import { bootForCheck, bootForScan, BootFailed, type Target } from './sandbox.ts';
 import type { AttackResult, AttackSuite, BoardTask, FixResult, ReviewResult, SmokeResult } from './types.ts';
 
 async function loadSuite(): Promise<AttackSuite> {
@@ -127,11 +127,31 @@ async function handleScan(board: Board, suite: AttackSuite, task: BoardTask) {
 }
 
 // ---------- fixer, reviewer, checker, shipper ----------
-function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: { attack: AttackResult; smoke: SmokeResult[]; fix: FixResult; gaps: string[] }) {
+// What the last round left for the next one. built=false: the change did not build or start, so the
+// evidence is still the one from before it and the log tail is in gaps.
+interface LastRound {
+  attack: AttackResult;
+  smoke: SmokeResult[];
+  fix: FixResult;
+  gaps: string[];
+  built: boolean;
+}
+// One line of the PR's round list. failed: the phase (install, build, start) the fixed copy stopped at.
+interface RoundLog {
+  round: number;
+  after: AttackResult;
+  smoke: SmokeResult[];
+  verdict: string;
+  failed?: string;
+}
+
+function fixPrompt(a: AttackResult, smokeNames: string[], round: number, last?: LastRound) {
   const lines = [
     round === 1
       ? `Security finding ${a.id}: ${a.title}. This attack got in against a running copy of the app.`
-      : `Round ${round}. Your previous change did not survive the checker. New evidence from a fresh build of your change is below.`,
+      : last && !last.built
+        ? `Round ${round}. Your previous change did not build or start, so the checker could not attack it. The log tail is under the gaps. The attack evidence below is from before your change.`
+        : `Round ${round}. Your previous change did not survive the checker. New evidence from a fresh build of your change is below.`,
     '',
     'Attack evidence (automated, plain code):',
     `- request: ${(last?.attack ?? a).evidence.request}`,
@@ -187,7 +207,7 @@ function reviewInput(a: AttackResult, wt: Worktree, sha: string, diff: string, f
   return [redact(before.join('\n')), 'Diff:', '```diff', diff.slice(0, 12_000), '```', '', redact(observed.join('\n'))].join('\n');
 }
 
-function prBody(a: AttackResult, fix: FixResult, rounds: { round: number; after: AttackResult; smoke: SmokeResult[]; verdict: string }[], preview: string | null) {
+function prBody(a: AttackResult, fix: FixResult, rounds: RoundLog[], preview: string | null) {
   const last = rounds[rounds.length - 1];
   return [
     `## ${a.id}: ${a.title}`,
@@ -209,7 +229,11 @@ function prBody(a: AttackResult, fix: FixResult, rounds: { round: number; after:
     '',
     '### Rounds',
     '',
-    ...rounds.map((r) => `- Round ${r.round}: re-attack ${attackWord(r.after)}, flows ${r.smoke.filter((s) => s.ok).length}/${r.smoke.length}, reviewer ${r.verdict}`),
+    ...rounds.map((r) =>
+      r.failed
+        ? `- Round ${r.round}: the change did not ${r.failed}, so it was not attacked`
+        : `- Round ${r.round}: re-attack ${attackWord(r.after)}, flows ${r.smoke.filter((s) => s.ok).length}/${r.smoke.length}, reviewer ${r.verdict}`,
+    ),
     '',
     `Preview: ${preview ?? 'not found yet (check the Vercel bot comment)'}`,
     '',
@@ -245,8 +269,8 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
   }
 
   const smokeNames = parseLine<string[]>(task, SMOKE_MARK) ?? [];
-  const rounds: { round: number; after: AttackResult; smoke: SmokeResult[]; verdict: string }[] = [];
-  let last: { attack: AttackResult; smoke: SmokeResult[]; fix: FixResult; gaps: string[] } | undefined;
+  const rounds: RoundLog[] = [];
+  let last: LastRound | undefined;
   const renew = setInterval(() => void board.renew(task.id, 'fixer'), 4 * 60_000);
 
   try {
@@ -267,7 +291,7 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
       if (!staged.trim()) {
         log(`fix ${attackId} round ${round}: no change`);
         await record(run, 'fix_round', { ...fix, changed: false }, { attack: attackId, round });
-        last = { attack: last?.attack ?? original, smoke: last?.smoke ?? [], fix, gaps: ['Your last turn changed no files.'] };
+        last = { attack: last?.attack ?? original, smoke: last?.smoke ?? [], fix, gaps: ['Your last turn changed no files.'], built: last?.built ?? true };
         continue;
       }
       const sha = await commit(wt.dir, `guard: fix ${attackId} (round ${round})\n\n${fix.summary}\n\n${fix.diagnosis}`);
@@ -277,7 +301,23 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
 
       // 2. Checker: plain code re-attacks a fresh build of the commit
       if (!config.localTarget) await push(wt); // the Sandbox boots the pushed branch
-      const target = await bootForCheck(wt.branch, wt.dir);
+      let target: Target;
+      try {
+        target = await bootForCheck(wt.branch, wt.dir);
+      } catch (e) {
+        if (!(e instanceof BootFailed)) throw e;
+        // The fixed copy did not install, build or start. That is a failed round, not the end of the
+        // task: record it, hand the fixer the end of the log, go on. The public record gets the short
+        // reason only. The log tail goes to the Board and the fixer, redacted, in a code block.
+        const before = last?.attack ?? original;
+        const tail = redact(e.logTail).slice(-1200).replace(/`{3,}/g, "'''");
+        log(`fix ${attackId} round ${round}: the fixed copy did not ${e.phase}, not held`);
+        await record(run, 'reattack', { sha, held: false, failed: e.phase, reason: `The fixed copy did not ${e.phase}, so it was not attacked.`, attack: before }, { attack: attackId, round });
+        rounds.push({ round, after: before, smoke: [], verdict: 'skipped', failed: e.phase });
+        await board.reply(task.id, `Round ${round}: commit ${sha.slice(0, 7)} did not ${e.phase}, so it was not attacked. Not held. End of the log:\n\n\`\`\`\n${tail}\n\`\`\``, 'fixer');
+        last = { attack: before, smoke: last?.smoke ?? [], fix, gaps: [`Your change did not ${e.phase}. End of the log:\n${tail}`], built: false };
+        continue;
+      }
       let after: AttackResult | undefined;
       let smoke: SmokeResult[] = [];
       try {
@@ -312,7 +352,7 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
           `Round ${round} re-attack on ${sha.slice(0, 7)}: the attack ${attackWord(after)}; flows ${smoke.filter((s) => s.ok).length}/${smoke.length}. Not held.${gaps.length ? `\n\n${gaps.map((g) => `- ${g}`).join('\n')}` : ''}\n\n${attackTable([after])}\n\n${smokeTable(smoke)}`,
           'fixer',
         );
-        last = { attack: after, smoke, fix, gaps };
+        last = { attack: after, smoke, fix, gaps, built: true };
         continue;
       }
       if (rev.verdict === 'BLOCKED' || fix.confidence === 'low') {
@@ -322,7 +362,7 @@ async function handleFix(board: Board, suite: AttackSuite, task: BoardTask) {
         return;
       }
       if (rev.verdict === 'FAIL') {
-        last = { attack: after, smoke, fix, gaps: rev.gaps };
+        last = { attack: after, smoke, fix, gaps: rev.gaps, built: true };
         continue;
       }
 
