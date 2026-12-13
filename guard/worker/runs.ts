@@ -50,7 +50,15 @@ export async function record(
     const { put } = await import('@vercel/blob');
     // A pr record is the one kind that is rewritten. One minute of cache (the least Blob allows) so
     // the page sees the rewrite soon. Every other record is written once and keeps the default.
-    await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken, ...(kind === 'pr' ? { cacheControlMaxAge: 60 } : {}) });
+    // 20 s per try, two tries: one slow write must never stall the run (a put once hung for 5 minutes).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken, abortSignal: AbortSignal.timeout(20_000), ...(kind === 'pr' ? { cacheControlMaxAge: 60 } : {}) });
+        return;
+      } catch (e) {
+        if (attempt >= 2) throw e;
+      }
+    }
   }, undefined).catch((e: Error) => log(`blob put failed (run continues): ${e.message}`));
   return { now, seq };
 }
