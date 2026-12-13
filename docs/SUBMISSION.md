@@ -140,12 +140,12 @@ Impact in numbers, all read from run records:
 - After one run: 0 of 3 still get in, and 5 of 5 normal flows pass.
 - Time: the first draft pull request 3.2 minutes after the scan started, all three in about 5 minutes. No person acts before the merge.
 - Quality, over the five runs we measured: 15 holes found, 13 of 14 fixes held on the re-attack, 12 of them in round 1. No fix reached a pull request without holding.
-- Now possible: [MEASURE: the bad-change deploy run. The branch adds a new hole, A4, checkout trusts a client-sent price. Minutes from its deploy to its draft pull request, with no person starting anything.]
+- Now possible: a teammate pushed the branch `bad-change`, which adds a new hole (A4, checkout trusts a client-sent price). Nobody started anything. The deploy webhook filed the scan, the scanner found all 4 holes, skipped the 3 that already had draft pull requests, and the fix for A4 held in round 1 with 6 of 6 normal flows. Draft pull request #7 opened 10.7 minutes after the deploy: https://sleigh-guard.vercel.app/runs/r20261213-2240-4f236f. One run record write hung for 5 of those minutes; writes now time out after 20 seconds.
 
 ## Before pasting (for the team, not for the form)
 
 1. Replace `[Name]`, `[roster]` and `[video link]`.
-2. Fill every `[MEASURE: ...]` from the final video or the bad-change run. Delete a line that has no measurement behind it.
+2. Fill every `[MEASURE: ...]` from the final video. Delete a line that has no measurement behind it.
 3. Signed-out links. Open the run page, one pull request and one Preview in a private window. The `elf-orders` repo must be public, and its Previews must open without a Vercel login (they do today).
 4. State of `main`. "Expected result" and step 5 assume `main` of `elf-orders` still has holes A1 to A3, and that pull requests #4 to #6 are open. If one was merged, change the numbers.
 5. Worker. A new scan only moves while `guard/worker` is running. If it will be off during judging, say so in "Steps to try it".
