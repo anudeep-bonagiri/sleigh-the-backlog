@@ -204,7 +204,8 @@ class CliBoard implements Board {
     // Seen live: a claim can land on the board and the CLI then hang with no output, so the worker never
     // gets the claim. A short lease (renewed every minute while a task is worked) and a short timeout
     // keep such a task out of the queue for a few minutes at most.
-    const r = await this.run(argv.claim(step, as, wait), undefined, durationMs(wait) + 60_000);
+    // A claim the network drops never answers; give up 20 s past its wait and try again next loop.
+    const r = await this.run(argv.claim(step, as, wait), undefined, durationMs(wait) + 20_000);
     if (!r.ok) {
       if (r.reason === 'nothing_ready' || r.reason === 'timeout') return null;
       throw new Error(`claim failed: ${r.reason ?? (r.raw.slice(0, 400) || 'no output (killed after the exec timeout?)')}`);

@@ -362,7 +362,7 @@ export function Tasks({ rows, t }: { rows: MapRow[]; t: Trace }) {
       </table>
       <p className="muted small smap-foot">
         {t.scanTask ? <>Scan task <code>{shortTask(t.scanTask)}</code>. </> : null}
-        Each handoff is a Board task, private to the team. The owner opens one with <code>vercel board read &lt;id&gt;</code>.
+        The owner opens any task with <code>vercel board read &lt;id&gt;</code>.
       </p>
     </section>
   );
@@ -372,15 +372,14 @@ export function Legend({ rows }: { rows: MapRow[] }) {
   const L = layout(rows);
   const has = (tone: Tone) => L.edges.some((e) => e.reached && e.tone === tone);
   const items: [string, string][] = [];
-  if (has('red')) items.push(['e-red', 'Hole still open']);
-  if (has('green')) items.push(['e-green', 'Hole has a fix that held, in a draft pull request']);
+  if (has('red')) items.push(['e-red', 'Still open']);
+  if (has('green')) items.push(['e-green', 'Fixed, in a draft PR']);
   if (has('amber')) items.push(['e-amber', 'Needs you']);
   if (has('grey')) items.push(['e-grey', 'Did not get in']);
-  if (L.edges.some((e) => !e.reached)) items.push(['e-grey e-off', rows.some((r) => r.covered) ? 'Step not run in this run (done in an earlier run) or not tested' : 'Step not reached or not tested']);
+  if (L.edges.some((e) => !e.reached)) items.push(['e-grey e-off', rows.some((r) => r.covered) ? 'Done in an earlier run, or not tested' : 'Not reached or not tested']);
   if (!items.length) return null;
   return (
     <p className="smap-legend muted small" aria-label="What the line colours mean">
-      <span>A line&apos;s colour is where that hole ended up.</span>
       {items.map(([cls, text]) => (
         <span key={text}>
           <svg width="28" height="8" viewBox="0 0 28 8" aria-hidden="true"><path d="M1 4 H27" className={`smap-edge ${cls}`} /></svg>

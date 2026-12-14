@@ -40,7 +40,7 @@ function Head({ id, children }: { id: string; children?: React.ReactNode }) {
     <header className="smap-head">
       <Crumbs id={id} />
       <h1>Security map</h1>
-      <p className="lede smap-lede">Built from this run&apos;s records. Each line is one hole, from the route that leaked to the pull request that closes it.</p>
+      <p className="lede smap-lede">One line per hole, from the route that leaked to its pull request.</p>
       {children}
     </header>
   );

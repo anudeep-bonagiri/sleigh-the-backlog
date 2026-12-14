@@ -47,7 +47,8 @@ export const config = {
   // whatever its verdict, and labels the thread test=yes.
   testBlockReview: env('GUARD_TEST_BLOCK_REVIEW'),
   // Each loop waits this long for a fix, then for a scan, so neither queue starves the other.
-  claimWait: env('GUARD_CLAIM_WAIT', '20s'),
+  // Short long-polls: on venue Wi-Fi a 20 s wait was dropped mid-poll and the claim hung (Dec 13, 4 PM).
+  claimWait: env('GUARD_CLAIM_WAIT', '4s'),
   // Lease per claim. The loop renews it every minute while it works the task.
   claimLease: env('GUARD_CLAIM_LEASE', '3m'),
   // Actor ID (from `vercel board actors`) of guard-web's deployment, so scan claims take tasks it made.
