@@ -1,20 +1,21 @@
 ---
 colors:
-  canvas: "#ffffff"
-  ink: "#15171c"
-  ink-muted: "#5a616d"
-  hairline: "#e0e3e8"
-  hairline-strong: "#c9ced6"  # chip and control outlines
-  soft: "#f6f7f9"             # card headers, table heads, code chips
-  red: "#b3261e"              # open hole: an attack got in
-  red-soft: "#fcf0ee"         # behind a leaked value and a status code that got in
-  green: "#1a7f37"            # fixed: the fix held and the reviewer passed, or a pull request was opened
-  amber: "#b45309"            # needs you: blocked for the owner
-  blue: "#0b62d6"             # running
+  canvas: "#0b0d10"           # near-black page with a faint 24px dot grid
+  card: "#111419"
+  ink: "#e8eaed"
+  ink-muted: "#9aa0a6"
+  hairline: "#23272e"
+  hairline-strong: "#353a43"  # chip and control outlines
+  soft: "#161a20"             # card headers, table heads, code chips
+  red: "#f87171"              # open hole: an attack got in
+  red-soft: "rgba(248,113,113,0.12)"  # behind a leaked value and a status code that got in
+  green: "#4ade80"            # fixed: the fix held and the reviewer passed, or a pull request was opened
+  amber: "#fbbf24"            # needs you: blocked for the owner
+  blue: "#60a5fa"             # running
   grey: "#8b919b"             # stalled or queued, always with the reason or last step
-  diff-add: "#e9f6ec"         # added rows in a diff
-  diff-del: "#fcecea"         # removed rows in a diff
-  on-primary: "#ffffff"
+  diff-add: "rgba(74,222,128,0.12)"   # added rows in a diff
+  diff-del: "rgba(248,113,113,0.12)"  # removed rows in a diff
+  on-primary: "#0b0d10"       # text on the light filled button and badges
 typography:
   family-text: "Familjen Grotesk (next/font/google), weights 400 to 600"
   family-mono: "IBM Plex Mono (next/font/google), weights 400 to 600"
@@ -114,4 +115,6 @@ Don't:
 - Don't add a third typeface, or Inter, Geist, Space Grotesk, Instrument Serif or Playfair.
 - Don't add shadows, gradients, glows, sparkle icons, live dots or emoji.
 - Don't hardcode a finding, invent a number, or link a stand-in value from a sample.
-- The only dark surface is the Map tab's canvas (near-black band, faint dot grid, brighter status colours for contrast). Everything else stays on the white page. No dark "hacker console" theme elsewhere: the audience needs calm, not alarm.
+- The whole site is dark (owner asked for the war-room look): near-black canvas, faint dot grid, light ink, status colours brightened for contrast. Still no glow, no neon, no scanlines, no green-on-black terminal text.
+- Motion has a job: the How it works track runs once every 6 s to show the order of the steps, and the Map draws each hole left to right. Nothing else moves. Both stop under prefers-reduced-motion.
+- Few words: one-line pitch, one line per step, one line under the proof. Detail lives on the run page.
