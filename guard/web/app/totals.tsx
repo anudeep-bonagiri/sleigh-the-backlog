@@ -38,15 +38,22 @@ export function totalsOf(live: Trace[]): Totals {
   };
 }
 
-function Tile({ label, tone, value, sub }: { label: string; tone?: 'green' | 'amber'; value: string; sub: string }) {
+// Whole numbers count up from 0 on load (CSS only, see .count in globals.css); the real value is in the text for screen readers.
+function Tile({ label, tone, value, n }: { label: string; tone?: 'green' | 'amber'; value: string; n?: number }) {
   return (
     <div className="tile">
       <dt className={`tile-label${tone ? ` s-${tone}` : ''}`}>
         {tone ? <span className="dot" aria-hidden="true" /> : null}
         {label}
       </dt>
-      <dd className="tile-num">{value}</dd>
-      <dd className="tile-sub">{sub}</dd>
+      <dd className="tile-num">
+        {n === undefined ? value : (
+          <>
+            <span className="count" style={{ '--to': n } as React.CSSProperties} aria-hidden="true" />
+            <span className="sr-only">{value}</span>
+          </>
+        )}
+      </dd>
     </div>
   );
 }
@@ -54,18 +61,13 @@ function Tile({ label, tone, value, sub }: { label: string; tone?: 'green' | 'am
 export function TotalsStrip({ live }: { live: Trace[] }) {
   if (!live.length) return null;
   const t = totalsOf(live);
-  const across = `across ${runs(t.runs)}`;
   return (
     <dl className="tiles" aria-label={`Totals across ${runs(t.runs)}`}>
-      <Tile label="Holes found" value={String(t.distinct)} sub={t.found > t.distinct ? `got in ${t.found} times ${across}` : across} />
-      <Tile label="Fixes that held" tone="green" value={String(t.fixed)} sub="re-attacked and reviewed" />
-      <Tile label="Draft pull requests" value={String(t.prs)} sub="opened by the loop" />
-      <Tile label="Needs you" tone="amber" value={String(t.asked)} sub={t.asked ? 'waiting for an answer' : 'nothing waiting'} />
-      <Tile
-        label="Median first PR"
-        value={t.firstPr === null ? 'None yet' : `${t.firstPr.toFixed(1)} min`}
-        sub={t.firstPrRuns ? `deploy to pull request, ${runs(t.firstPrRuns)}` : 'no pull request yet'}
-      />
+      <Tile label="Holes found" value={String(t.distinct)} n={t.distinct} />
+      <Tile label="Fixed" tone="green" value={String(t.fixed)} n={t.fixed} />
+      <Tile label="Draft PRs" value={String(t.prs)} n={t.prs} />
+      <Tile label="Needs you" tone="amber" value={String(t.asked)} n={t.asked} />
+      <Tile label="Deploy to first PR" value={t.firstPr === null ? 'None yet' : `${t.firstPr.toFixed(1)} min`} />
     </dl>
   );
 }

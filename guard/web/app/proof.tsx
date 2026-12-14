@@ -48,14 +48,12 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
   const p = pickProof(live, samples);
   if (!p) return null;
   const run = `/runs/${p.runId}`;
-  const fixer = p.standIn ? 'A stand-in script, not the fixer agent,' : 'The fixer agent';
-  const copy = p.sandbox ? 'a fresh copy in a Vercel Sandbox' : 'a fresh local copy';
+  const copy = p.sandbox ? 'a fresh Sandbox' : 'a fresh local copy';
   return (
     <section className="card proof" aria-labelledby="proof-h">
       <div className="proof-top">
         <p className="proof-src">
-          <Link href={run}>{p.sample ? 'Sample from a dry run' : <>From a live run, <LocalTime ms={p.startMs} /></>}</Link>
-          <span className="muted">. {p.headline}</span>
+          <Link href={run}>{p.sample ? 'Sample from a dry run' : <>Live run, <LocalTime ms={p.startMs} /></>}</Link>
         </p>
         <h2 id="proof-h" className="finding-title">{p.title}</h2>
         <div className="chips">
@@ -69,10 +67,11 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
       <Row name="Before the fix" side={p.before} before />
       <Row name="After the fix" side={p.after} before={false} />
       <div className="proof-foot">
-        <p className="small">
-          {fixer} fixed it{p.round ? ` in round ${p.round}` : ''}. Re-attacked on {copy}: blocked.
-          {p.flows.total ? ` ${p.flows.ok} of ${p.flows.total} normal flows pass.` : ''}
-          {p.verdict ? ` ${p.standIn ? 'Stand-in reviewer' : 'Reviewer agent'}: ${p.verdict === 'PASS' ? 'passed' : 'needs you'}.` : ''}
+        <p className="proof-checks" aria-label="Checks on the fix">
+          <span className="chip">{p.standIn ? 'Stand-in fix' : 'Droid fix'}{p.round ? `, round ${p.round}` : ''}</span>
+          <span className="chip">Re-attacked on {copy}</span>
+          {p.flows.total ? <span className="chip">{p.flows.ok}/{p.flows.total} flows pass</span> : null}
+          {p.verdict ? <span className="chip">{p.verdict === 'PASS' ? 'Review passed' : 'Review: needs you'}</span> : null}
         </p>
         <p className="proof-actions">
           {p.pr ? (
