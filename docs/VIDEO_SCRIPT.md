@@ -62,15 +62,17 @@ Site: https://riposte-security.vercel.app
 Code: https://github.com/anudeep-bonagiri/sleigh-the-backlog
 Demo shop (fake data, broken on purpose): https://elf-orders.vercel.app
 
-0:00 Bob opens Alice's order
-0:15 Same request, before and after the fix
-0:30 A push files a scan task on Vercel Board
-0:50 The deploy boots in a Sandbox and gets attacked
-1:10 Fix task, Droid patch, re-attack
-1:35 Reviewer Droid passes it, the PR opens
-1:55 The draft PR and its Preview
-2:20 Numbers from the run
+0:00 This shop leaks home addresses
+0:06 Bob opens Alice's order
+0:15 Riposte
+0:20 Same request, before and after the fix
+0:31 How it fits together
+0:39 One hole, four Vercel Board tasks
+0:54 A Factory Droid fixes it, the same attack runs again, a second Droid reviews
+1:08 Every hole, from route to pull request
+1:18 The draft PR
+1:29 The numbers
 
-Best use of Vercel Board: 1:10
-Best use of Factory Primitives: 1:10
+Best use of Vercel Board: 0:39
+Best use of Factory Primitives: 0:54
 ```

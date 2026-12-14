@@ -12,7 +12,7 @@ We built Riposte for people who ship to Vercel fast, often with AI-written code,
 
 On the demo shop, 3 attacks got in on a deploy that built fine. One run later none did, all 5 normal flows still worked, and the first PR was up 3.2 minutes after the scan started.
 
-Challenges: Best use of Vercel Board (1:10 in the video) and Best use of Factory Primitives (1:10).
+Challenges: Best use of Vercel Board (0:39 in the video) and Best use of Factory Primitives (0:54).
 
 Public Deployed URL: https://riposte-security.vercel.app
 
