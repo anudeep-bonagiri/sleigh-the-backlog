@@ -46,7 +46,7 @@ function reviewFor(f: Finding, round: number | null) {
 
 // The Factory Droid is named once per page: in the fix card of the first finding.
 function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
-  const agent = first ? 'the fixer agent (a Factory Droid)' : 'the fixer agent';
+  const agent = first ? 'a Factory Droid' : 'the Droid';
   const e = shownFix(f);
   if (!e) {
     return (
@@ -59,7 +59,7 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
   const stand = e.data.droid === 'fake';
   const who = stand ? 'a stand-in script, not the fixer agent' : agent;
   const held = f.state === 'fixed';
-  const lead = held ? 'AI-written fix by' : f.state === 'working' || f.state === 'queued' ? 'Latest AI-written fix by' : 'Last AI-written fix by';
+  const lead = held ? 'AI fix by' : f.state === 'working' || f.state === 'queued' ? 'Latest AI fix by' : 'Last AI fix by';
   const check = f.last && (f.last.round === null || f.last.round === e.round) ? f.last : null;
   const review = reviewFor(f, e.round);
   const ship = f.ship;
@@ -83,7 +83,7 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
       <div className="fix-head">
         <div className="fix-text">
           <p className="fix-by">
-            {stand ? lead.replace('AI-written ', '') : lead} {who}, round {e.round ?? '?'}
+            {stand ? lead.replace('AI ', '') : lead} {who}, round {e.round ?? '?'}
             {!held && check?.obs?.gotIn === true ? '. It did not hold.' : ''}
           </p>
           {fix.summary ? <p className="fix-sum"><Inline text={dropId(f.id, fix.summary)} /></p> : null}

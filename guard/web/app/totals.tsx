@@ -65,7 +65,6 @@ export function TotalsStrip({ live }: { live: Trace[] }) {
     <dl className="tiles" aria-label={`Totals across ${runs(t.runs)}`}>
       <Tile label="Holes found" value={String(t.distinct)} n={t.distinct} />
       <Tile label="Fixed" tone="green" value={String(t.fixed)} n={t.fixed} />
-      <Tile label="Draft PRs" value={String(t.prs)} n={t.prs} />
       <Tile label="Needs you" tone="amber" value={String(t.asked)} n={t.asked} />
       <Tile label="Deploy to first PR" value={t.firstPr === null ? 'None yet' : `${t.firstPr.toFixed(1)} min`} />
     </dl>

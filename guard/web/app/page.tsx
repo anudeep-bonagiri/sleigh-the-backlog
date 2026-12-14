@@ -4,14 +4,13 @@ import { AutoRefresh } from './auto-refresh';
 import { LocalTime } from './local-time';
 import { Proof } from './proof';
 import { loadRuns } from './run-data';
-import { TARGET } from './site';
 import { TotalsStrip } from './totals';
 import { StatusDot } from './status';
 import { duration, runStatus, shortRef, startedBy, type Trace } from './trace';
 
 export const dynamic = 'force-dynamic';
 
-const SHOWN = 12;
+const SHOWN = 5;
 
 // The same six stages as the stepper on a run page.
 const HOW: { title: string }[] = [
@@ -69,7 +68,7 @@ function RunRow({ t, now }: { t: Trace; now: number }) {
             {t.asked ? (
               <Num n={t.asked} label="needs you" />
             ) : t.alreadyOpen ? (
-              <Num n={t.alreadyOpen} label="fix already open" />
+              <Num n={t.alreadyOpen} label="PR already open" />
             ) : (
               <span className="run-num zero" aria-hidden="true" />
             )}
@@ -89,19 +88,14 @@ export default async function Home() {
   const { live, samples, failed } = await loadRuns();
   const now = Date.now();
   // Live runs first, then the two sample runs as rows of their own, each tagged Sample.
-  const runs = [...live.slice(0, SHOWN), ...samples];
+  const runs = live.length ? live.slice(0, SHOWN) : samples;
   const anyActive = live.some((t) => t.active);
   return (
     <main className="wrap">
       <section className="hero" aria-label={NAME}>
         <h1 className="pitch">{NAME} attacks every deploy, fixes what got in, and proves it.</h1>
-        <p className="muted small hero-hint">
-          Demo target: <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>, fake data.
-        </p>
         <section aria-labelledby="how-h" id="how" className="flow">
-          <h2 id="how-h" className="flow-h">
-            How it works <Link className="flow-tour" href="/tour">3D tour</Link>
-          </h2>
+          <h2 id="how-h" className="sr-only">How it works</h2>
           <ol className="flow-steps">
             {HOW.map((s, i) => (
               <li key={s.title} style={{ '--i': i } as React.CSSProperties}>
@@ -124,7 +118,7 @@ export default async function Home() {
             <RunRow key={t.id} t={t} now={now} />
           ))}
         </ol>
-        {live.length > SHOWN ? <p className="muted small">Showing the latest {SHOWN} of {live.length} live runs, then the samples.</p> : null}
+        {live.length > SHOWN ? <p className="muted small">The latest {SHOWN} of {live.length} runs.</p> : null}
       </section>
 
       {anyActive ? <AutoRefresh everyMs={8000} /> : null}

@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <footer className="site-foot">
           <div className="wrap">
-            The demo shop is <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>. Its data is fake and its holes are there on purpose. Built at Sleigh the Backlog, Dec 13 2026.
+            The demo shop is <a target="_blank" rel="noopener noreferrer" href={TARGET.url}>{TARGET.name}</a>. Its data is fake and its holes are there on purpose. <Link href="/tour">3D tour of a run</Link>. Built at Sleigh the Backlog, Dec 13 2026.
           </div>
         </footer>
       </body>

@@ -6,11 +6,18 @@ import { LocalTime } from './local-time';
 import { CheckChips, StatusDot } from './status';
 import type { Trace } from './trace';
 
+// Only the leaked values and the few characters before each (their JSON key), so the proof reads at a glance.
 function Body({ parts }: { parts: Part[] }) {
   if (!parts.length) return <code className="proof-body">(empty response)</code>;
+  const marked = parts.some((p) => p.mark);
+  const trim = (t: string, i: number) => {
+    if (!marked) return t;
+    if (i === parts.length - 1) return '...';
+    return t.length > 12 ? `...${t.slice(-11)}` : t;
+  };
   return (
     <code className="proof-body">
-      {parts.map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+      {parts.map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{trim(p.text, i)}</span>))}
     </code>
   );
 }
@@ -67,11 +74,8 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
       <Row name="Before the fix" side={p.before} before />
       <Row name="After the fix" side={p.after} before={false} />
       <div className="proof-foot">
-        <p className="proof-checks" aria-label="Checks on the fix">
-          <span className="chip">{p.standIn ? 'Stand-in fix' : 'Droid fix'}{p.round ? `, round ${p.round}` : ''}</span>
-          <span className="chip">Re-attacked on {copy}</span>
-          {p.flows.total ? <span className="chip">{p.flows.ok}/{p.flows.total} flows pass</span> : null}
-          {p.verdict ? <span className="chip">{p.verdict === 'PASS' ? 'Review passed' : 'Review: needs you'}</span> : null}
+        <p className="proof-checks muted small">
+          {p.standIn ? 'Stand-in fix' : 'Droid fix'}, re-attacked on {copy}{p.flows.total ? `, ${p.flows.ok}/${p.flows.total} flows pass` : ''}{p.verdict ? `, review ${p.verdict === 'PASS' ? 'passed' : 'needs you'}` : ''}.
         </p>
         <p className="proof-actions">
           {p.pr ? (
