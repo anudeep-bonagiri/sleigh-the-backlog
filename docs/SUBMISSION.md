@@ -4,9 +4,7 @@ Sleigh the Backlog (Vercel x Factory), Dec 13 2026. Each section below is one fi
 
 ## Elevator line
 
-Riposte attacks your app on every deploy, before anyone else does, and hands you the fix.
-
-When a web app deploys on Vercel, Riposte boots a copy in a Vercel Sandbox and attacks the copy, never the live app. Each attack that gets in becomes a plan on Vercel Board: a Factory Droid writes the fix, plain code runs the same attack against a fresh build of it, and a second Droid reviews the diff. Only a fix that held reaches the owner, as a draft pull request with the before and after.
+Every time a web app deploys on Vercel, Riposte boots a copy of it in a Vercel Sandbox and attacks the copy. Each attack that gets in becomes a plan on Vercel Board: a fix task for a Factory Droid, a review task for a second Droid, and a publish task. A fix ships only after the same attack fails against a fresh build of it, and it reaches the owner as a draft pull request with the before and after evidence.
 
 ## Team roster
 
@@ -14,9 +12,7 @@ When a web app deploys on Vercel, Riposte boots a copy in a Vercel Sandbox and a
 
 ## What we built today
 
-Riposte is a security teammate for apps that ship faster than anyone can review them. On every deploy it does what a careful reviewer would: it tries to break in, proves each hole with a real request, writes a fix, and proves the fix by sending the same request again. The merge stays with the owner.
-
-We wrote it today, starting from an empty repo. It has four parts.
+Riposte is a deploy-time security factory. We wrote it today, starting from an empty repo. It has four parts.
 
 - `guard/attacks`: the attack suite and the normal-flow checks. Plain TypeScript, no model calls. Four attacks (A1 to A4) and five checks of the app's normal flows. It refuses to send a request to any host outside its allowlist.
 - `guard/worker`: the loop. It claims Board tasks, boots the app in a Vercel Sandbox, runs the two Droid sessions, re-attacks every fix and opens draft pull requests.
@@ -33,24 +29,16 @@ What happens on one deploy:
 6. The `publisher` profile claims the publish task, opens the draft pull request at once and completes with its link. When Vercel has built the branch's Preview, it posts that link in the same thread. Riposte never merges. A person merges on GitHub.
 7. The owner steers from the Board thread. A reply of "yes" on a blocked review approves it, and the publish task becomes ready. Any other reply starts a new try, with the reply passed to the fixer as a quoted note.
 
-Why the owner can trust it:
-
-- Riposte never merges. A person merges on GitHub.
-- The fixing Droid can read and edit files and nothing else. It has no shell and no network tool, so it cannot run a command, push or merge.
-- The Droid's own report is not the proof. Plain code runs the same attack and every normal flow against a fresh build of its commit. If the attack still gets in, the fix does not ship.
-- Attacks hit a Sandbox copy, never the live app, and the attack suite refuses any host outside its allowlist.
-- Every string in a run record is redacted before it is written. The demo shop's payments key is a planted fake.
-
 Limits today:
 
 - One app is connected, `elf-orders`. The four attacks are written for it. Another app needs its own attacks and flow checks.
 - The worker runs on our laptop. The Droid SDK starts a local `droid` process, which a Vercel Function cannot host. A run only moves while the worker is running.
 
-Credit: Riposte follows the idea of Antibody, which won the Factory Droid SDK prize at HackHarvard 2026: find the holes, let a Droid fix them, attack again to check. We wrote ours fresh today and changed six things. It runs on every deploy instead of on a pasted URL. Every handoff is a Vercel Board task claimed by its own profile. Attacks run against a Sandbox copy, never the live app. A second Droid reviews each fix. The owner steers a fix by replying in its Board thread. A hole that already has an open pull request is not filed again.
+Credit: the idea follows Antibody (HackHarvard 2026, Factory Droid SDK prize). What is new here: it runs on every deploy instead of on a pasted URL; every handoff is a Vercel Board task claimed by its own profile; the attacks run against a Vercel Sandbox copy, never the live app; a second Droid reviews each fix; the owner can steer a fix by replying in its thread; and a hole with an open pull request is not filed again.
 
 ## Who it helps
 
-The owner of a web app on Vercel who ships often and has nobody to review security. A passing build and a successful deploy say nothing about who can read whose data. Our sample app shows it: `elf-orders` builds and deploys without an error, and it serves any order to any signed-in user.
+The owner of a web app on Vercel who ships often and has nobody to review security. A build passes and a deploy succeeds even when an access check is missing. Our sample app shows this: `elf-orders` builds and deploys without an error, and it serves any order to any signed-in user.
 
 Why this matters:
 
@@ -158,7 +146,7 @@ Impact in numbers, all read from run records:
 
 ## Before pasting (for the team, not for the form)
 
-1. Replace `[roster]` and `[video link]`.
+1. Replace `Riposte`, `[roster]` and `[video link]`.
 2. Fill every `[MEASURE: ...]` from the final video. Delete a line that has no measurement behind it.
 3. Signed-out links. Open the run page, one pull request and one Preview in a private window. The `elf-orders` repo must be public, and its Previews must open without a Vercel login (they do today).
 4. State of `main`. "Expected result" and step 5 assume `main` of `elf-orders` still has holes A1 to A3, and that pull requests #4 to #6 are open. If one was merged, change the numbers.
