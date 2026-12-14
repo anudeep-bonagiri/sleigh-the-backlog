@@ -9,11 +9,14 @@ import type { Trace } from './trace';
 // Only the leaked values and the few characters before each (their JSON key), so the proof reads at a glance.
 function Body({ parts }: { parts: Part[] }) {
   if (!parts.length) return <code className="proof-body">(empty response)</code>;
-  const marked = parts.some((p) => p.mark);
+  const firstM = parts.findIndex((p) => p.mark);
+  const lastM = parts.length - 1 - [...parts].reverse().findIndex((p) => p.mark);
   const trim = (t: string, i: number) => {
-    if (!marked) return t;
-    if (i === parts.length - 1) return '...';
-    return t.length > 12 ? `...${t.slice(-11)}` : t;
+    if (firstM < 0) return t;
+    if (i > lastM) return i === lastM + 1 ? '...' : '';
+    if (i < firstM - 1) return '';
+    const tail = t.replace(/^\.+/, '');
+    return tail.length > 12 || i < firstM ? `...${tail.slice(-11)}` : tail;
   };
   return (
     <code className="proof-body">
