@@ -16,7 +16,7 @@ Riposte is a deploy-time security factory. We wrote it today, starting from an e
 
 - `guard/attacks`: the attack suite and the normal-flow checks. Plain TypeScript, no model calls. Four attacks (A1 to A4) and five checks of the app's normal flows. It refuses to send a request to any host outside its allowlist.
 - `guard/worker`: the loop. It claims Board tasks, boots the app in a Vercel Sandbox, runs the two Droid sessions, re-attacks every fix and opens draft pull requests.
-- `guard/web`: the public site at https://riposte-security.vercel.app. It receives the deploy webhook and shows every run. It has the "Run a scan on the demo shop" button.
+- `guard/web`: the public site at https://riposte-security.vercel.app. It receives the deploy webhook and shows every run: the findings, an Activity log of every Board handoff, and a Map tab that draws each hole from the route that leaked to its pull request. It has the "Run a scan on the demo shop" button, and a 3D tour of the latest run at `/tour`, built from the same run records.
 - `elf-orders`: a fake shop with seeded holes and fake data, in its own repo. It is the app we attack.
 
 What happens on one deploy:
@@ -79,7 +79,7 @@ The "Run a scan on the demo shop" button on the site submits this input. A push 
 6. Optional: https://riposte-security.vercel.app/tour walks through the latest run in 3D, one room per step, built from the same run records.
 7. Optional check by hand. Open https://elf-orders.vercel.app/api/admin/export signed out. That request is attack A2. Then open the same path on the Preview of the A2 fix.
 
-A new scan needs our worker, which runs on our laptop during the event. Holes that already have an open draft pull request are not filed again, so a new scan of `main` finds the three holes but does not open new pull requests for them while #4 to #6 are open.
+A new scan needs our worker, which runs on our laptop. It stays on through judging on Dec 13. If a new run sits at Queued, the worker is off: open a finished run instead. Holes that already have an open draft pull request are not filed again, so a new scan of `main` finds the three holes but does not open new pull requests for them while #4 to #6 are open.
 
 ## Expected result
 
@@ -133,7 +133,7 @@ A Droid produces a patch for the hole: a commit on `guard/<run>-<attack>` plus a
 | Criterion | The one thing in the demo that proves it | Where to see it |
 |---|---|---|
 | Usefulness: "Can the owner use and check the result? Show one real task." | One hole, "Any signed-in user could read anyone's order", ends as draft pull request #4 with a Preview. The owner checks it by repeating the request on the Preview, and the owner decides the merge. | Video at [MEASURE: start of the pull request shot]. The first card on the home page. |
-| Creativity: "Which creative choice made the result better? Show it in action." | The attacker checks the fixer. The same plain-code attack runs against a fresh build of the Droid's commit before any reviewer sees it, and each step is its own Board task with its own owner. | Video at [MEASURE: start of the re-attack shot]. Run page, Activity tab. |
+| Creativity: "Which creative choice made the result better? Show it in action." | The attacker checks the fixer. The same plain-code attack runs against a fresh build of the Droid's commit before any reviewer sees it, so a fix only ships when the hole is shut on a running copy, and each step is its own Board task with its own owner. Because every fix is proven against a real request, a new scan also knows a hole is already handled: scans of `main` find A1 to A3 and file nothing new while pull requests #4 to #6 are open. | Video at [MEASURE: start of the re-attack shot]. Run page, Activity and Map tabs. A rescan that filed nothing new: https://riposte-security.vercel.app/runs/r20261214-0011-t029 |
 | Impact: "What changed? Compare time, quality or what's now possible." | Before: 3 of 3 attacks got in on a deploy that built without an error. After one run with no person acting: 0 of 3, with 5 of 5 normal flows passing, and three draft pull requests in about 5 minutes. | Video at [MEASURE: start of the numbers shot]. Run page header. |
 
 Impact in numbers, all read from run records:
@@ -148,6 +148,6 @@ Impact in numbers, all read from run records:
 
 1. Replace `Riposte`, `[roster]` and `[video link]`.
 2. Fill every `[MEASURE: ...]` from the final video. Delete a line that has no measurement behind it.
-3. Signed-out links. Open the run page, one pull request and one Preview in a private window. The `elf-orders` repo must be public, and its Previews must open without a Vercel login (they do today).
+3. Signed-out links. Done at 4:28 PM: `elf-orders` is public, and pull requests #4 to #7 and the Previews open signed out (checked with curl, no cookies). Check once more in a private window before pasting.
 4. State of `main`. "Expected result" and step 5 assume `main` of `elf-orders` still has holes A1 to A3, and that pull requests #4 to #6 are open. If one was merged, change the numbers.
 5. Worker. A new scan only moves while `guard/worker` is running. If it will be off during judging, say so in "Steps to try it".
