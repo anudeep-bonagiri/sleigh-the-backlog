@@ -33,8 +33,8 @@
   border: 1px solid currentColor; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .tour-rail li.past button { color: var(--green); }
-.tour-rail li[aria-current="step"] button { background: var(--ink); color: #fff; }
-.tour-rail li[aria-current="step"] .n { background: #fff; border-color: #fff; color: var(--ink); }
+.tour-rail li[aria-current="step"] button { background: var(--ink); color: var(--on-ink); }
+.tour-rail li[aria-current="step"] .n { background: var(--on-ink); border-color: var(--on-ink); color: var(--ink); }
 .tour-hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); margin: 0; font-size: 14px; color: var(--muted); }
 
 @media (max-width: 720px) {

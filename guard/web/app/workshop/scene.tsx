@@ -11,7 +11,7 @@ import type { WorkshopData, WorkshopAttack } from './data';
 // Matches the site's palette (globals.css): white canvas, ink, and status colours with one meaning each:
 // red = got in, green = fixed, amber = needs you.
 export const C = {
-  frost: '#f6f7f9', // --soft: background and fog
+  frost: '#0b0d10', // --bg: the night sky behind the workshop, and its fog
   snow: '#ffffff',
   plaster: '#fbfbfc',
   cut: '#15171c', // --ink: the dark "cut" line dollhouse renders show

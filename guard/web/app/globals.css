@@ -1,22 +1,28 @@
-/* A security devtool, plain and dense. White canvas, dark ink, hairlines, no shadows.
+/* A security devtool, plain and dense. Near-black canvas with a faint dot grid, light ink, hairlines, no shadows.
    Colour is status, and each status colour has one meaning:
    red = open hole or "Got in", green = fixed, amber = needs you, blue = running, grey = stalled or queued.
    Monospace is only for requests, statuses, ids, code and diffs. */
 :root {
-  --bg: #ffffff;
-  --ink: #15171c;
-  --muted: #5a616d;
-  --line: #e0e3e8;
-  --line-strong: #c9ced6;
-  --soft: #f6f7f9;
-  --red: #b3261e;
-  --red-soft: #fcf0ee;
-  --green: #1a7f37;
-  --amber: #b45309;
-  --blue: #0b62d6;
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --card: #111419;
+  --ink: #e8eaed;
+  --muted: #9aa0a6;
+  --line: #23272e;
+  --line-strong: #353a43;
+  --soft: #161a20;
+  --red: #f87171;
+  --red-soft: rgba(248, 113, 113, 0.12);
+  --red-line: rgba(248, 113, 113, 0.38);
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --blue: #60a5fa;
   --grey: #8b919b;
-  --add-bg: #e9f6ec;
-  --del-bg: #fcecea;
+  --add-bg: rgba(74, 222, 128, 0.12);
+  --del-bg: rgba(248, 113, 113, 0.12);
+  --on-ink: #0b0d10; /* text on a filled light control or badge */
+  --ink-hover: #ffffff;
+  --disabled: #4b515b;
   --r-sm: 6px; /* controls, chips */
   --r-md: 8px; /* cards */
   --content: 1088px;
@@ -26,7 +32,7 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--sans); font-variant-numeric: tabular-nums; }
+body { margin: 0; background: var(--bg) radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 24px 24px; color: var(--ink); font: 400 16px/1.55 var(--sans); font-variant-numeric: tabular-nums; }
 .wrap { width: 100%; max-width: calc(var(--content) + 48px); margin: 0 auto; padding: 0 24px; }
 main.wrap { padding-top: 28px; padding-bottom: 72px; }
 
@@ -67,9 +73,9 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .site-foot .wrap { padding-top: 20px; padding-bottom: 32px; }
 
 /* ---------- controls ---------- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; min-height: 36px; padding: 7px 14px; border: 1px solid var(--ink); border-radius: var(--r-sm); background: var(--ink); color: #fff; cursor: pointer; text-decoration: none; white-space: nowrap; }
-.btn:hover { background: #2b2f38; }
-.btn:disabled { background: #868c97; border-color: #868c97; cursor: default; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; min-height: 36px; padding: 7px 14px; border: 1px solid var(--ink); border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn:hover { background: var(--ink-hover); }
+.btn:disabled { background: var(--disabled); border-color: var(--disabled); cursor: default; }
 .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 13.5px; }
 .btn-quiet { background: var(--bg); color: var(--ink); border-color: var(--line-strong); }
 .btn-quiet:hover { background: var(--soft); border-color: var(--ink); }
@@ -95,7 +101,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .chip-mono { font-family: var(--mono); font-size: 12px; }
 
 /* attack verdicts: the only filled badges */
-.badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: #fff; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: var(--on-ink); }
 .badge.got-in { background: var(--red); }
 .badge.blocked { background: var(--ink); }
 
@@ -122,9 +128,9 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .stage:not(:last-child)::after { content: ""; position: absolute; top: 10px; left: 28px; right: 6px; height: 1px; background: var(--line-strong); }
 .stage.st-done:not(:last-child)::after { background: var(--ink); }
 .stage-mark { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--muted); background: var(--bg); font-size: 11px; font-weight: 600; }
-.st-done .stage-mark { background: var(--ink); border-color: var(--ink); color: #fff; }
+.st-done .stage-mark { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .st-current .stage-mark { border: 2px solid var(--blue); color: var(--blue); }
-.st-stalled .stage-mark { background: var(--grey); border-color: var(--grey); color: #fff; }
+.st-stalled .stage-mark { background: var(--grey); border-color: var(--grey); color: var(--on-ink); }
 .stage-name { font-size: 13.5px; font-weight: 600; margin-top: 4px; }
 .st-todo .stage-name { color: var(--muted); font-weight: 500; }
 .stage-when { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -139,7 +145,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .empty { color: var(--muted); padding: 18px 0; }
 
 /* ---------- finding cards, alert style ---------- */
-.card { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); }
+.card { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
 .finding { display: grid; grid-template-columns: minmax(0, 1fr) 248px; margin-bottom: 16px; scroll-margin-top: 16px; }
 .finding-main { padding: 18px 20px 20px; min-width: 0; }
 .finding-title { font-size: 18px; line-height: 1.35; margin: 0 0 8px; text-wrap: pretty; }
@@ -171,7 +177,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .res { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-weight: 500; }
 .res-code { font-size: 12.5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); }
 .res.in { color: var(--red); }
-.res.in .res-code { color: var(--red); border-color: #efc9c5; background: var(--red-soft); }
+.res.in .res-code { color: var(--red); border-color: var(--red-line); background: var(--red-soft); }
 
 /* Needs you */
 .needs { margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); }
@@ -249,7 +255,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .review li + li { border-top: 1px solid var(--line); }
 .review-head { margin: 0 0 4px; font-weight: 500; }
 .review .mark { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; margin-right: 4px; }
-.review .mark.fail { color: var(--red); border-color: #efc9c5; }
+.review .mark.fail { color: var(--red); border-color: var(--red-line); }
 .review-eo { margin: 0; display: grid; gap: 3px; }
 .review-eo > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
 .review-eo dt { color: var(--muted); font-size: 13px; }
@@ -291,7 +297,6 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 /* ---------- home ---------- */
 .hero { padding-top: 8px; }
 .pitch { max-width: 32em; margin-top: 0; }
-.pitch .for { display: block; font-size: 16px; line-height: 1.4; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-bottom: 10px; }
 .hero-hint { margin: 12px 0 0; max-width: 52em; }
 
 /* Try it, in the top bar */
@@ -313,7 +318,7 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .proof-row { display: grid; grid-template-columns: 128px 150px minmax(0, 1fr); gap: 4px 16px; align-items: baseline; padding: 11px 20px; border-top: 1px solid var(--line); }
 .proof-when { font-size: 14px; font-weight: 600; }
 .proof-status { display: inline-flex; align-items: center; gap: 8px; }
-.proof-row.before .res-code { color: var(--red); border-color: #efc9c5; background: var(--red-soft); }
+.proof-row.before .res-code { color: var(--red); border-color: var(--red-line); background: var(--red-soft); }
 .proof-out { min-width: 0; }
 .proof-alt { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
 .proof-body { display: block; font-size: 12.5px; line-height: 1.6; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -352,12 +357,35 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 .run-num-none { grid-column: span 3; font-size: 13.5px; }
 .run-time { text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap; }
 
-/* how it works: a plain numbered list */
-.how { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 32px; }
-.how-title { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
-.how-n { color: var(--muted); font-variant-numeric: tabular-nums; }
-.how-n::after { content: "."; }
-.how-text { font-size: 14.5px; line-height: 1.55; color: var(--ink); }
+/* how it works: six steps on one track. A dot runs the track every 6 s and each step lights as it passes. */
+.flow { margin: 26px 0 30px; }
+.flow-h { display: flex; align-items: baseline; gap: 14px; font-size: 15px; font-weight: 600; margin: 0 0 14px; color: var(--muted); }
+.flow-tour { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.flow-steps { position: relative; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 12px; }
+.flow-steps::before { content: ""; position: absolute; top: 13px; left: 8.33%; right: 8.33%; height: 1px; background: var(--line-strong); }
+.flow-steps::after { content: ""; position: absolute; top: 10px; left: 8.33%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--green); animation: flow-run 6s linear infinite; }
+.flow-steps li { position: relative; text-align: center; }
+.flow-dot { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; animation: flow-lit 6s linear infinite; animation-delay: calc(var(--i) * 1s); }
+.flow-title { margin: 8px 0 2px; font-size: 14px; font-weight: 600; }
+.flow-text { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+@keyframes flow-run {
+  0% { left: 8.33%; opacity: 0; }
+  3% { opacity: 1; }
+  83.3% { left: 91.67%; opacity: 1; }
+  90%, 100% { left: 91.67%; opacity: 0; }
+}
+@keyframes flow-lit {
+  0%, 12% { border-color: var(--green); color: var(--bg); background: var(--green); box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.16); }
+  24%, 100% { border-color: var(--line-strong); color: var(--muted); background: var(--bg); box-shadow: none; }
+}
+@media (max-width: 720px) {
+  .flow-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; }
+  .flow-steps::before, .flow-steps::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-steps::after { display: none; }
+  .flow-dot { animation: none; border-color: var(--green); color: var(--green); }
+}
 
 /* ---------- narrow windows and phones ---------- */
 @media (max-width: 860px) {
@@ -371,7 +399,6 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
   .run-ref { grid-column: 1 / -1; grid-row: 3; }
   .run-num, .run-num-none { grid-row: 4; }
   .run-num-none { grid-column: 1 / -1; }
-  .how { grid-template-columns: 1fr 1fr; }
   .act-line { grid-template-columns: minmax(0, 1fr) auto; }
   .act-what { grid-column: 1 / -1; grid-row: 2; }
   .act-details { margin-left: 0; }
@@ -422,7 +449,6 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
   .run-row { padding: 12px 14px; }
   .head-nav > a { display: none; }
   .try-msg.on { right: 16px; }
-  .how { grid-template-columns: 1fr; }
   .proof-top { padding: 14px 14px 6px; }
   .proof-row { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; }
   .proof-out { grid-column: 1 / -1; }

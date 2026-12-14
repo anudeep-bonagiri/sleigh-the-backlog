@@ -71,7 +71,7 @@ function FixCard({ f, t, first }: { f: Finding; t: Trace; first: boolean }) {
       <p className="fix-foot small">
         {check ? (
           <>
-            <span className="kv"><strong>Same attack on a fresh build of this fix</strong> <Verdict gotIn={check.obs?.gotIn} again /></span>
+            <span className="kv"><strong>Re-attack on a fresh build</strong> <Verdict gotIn={check.obs?.gotIn} again /></span>
             {flows ? <span className="kv">{flows.ok} of {flows.total} normal flows pass</span> : null}
           </>
         ) : (
@@ -172,7 +172,7 @@ export function FindingCard({ f, t, first = false }: { f: Finding; t: Trace; fir
             <div className="fix-head">
               <div className="fix-text">
                 <p className="fix-by">
-                  A fix for this hole already held in an earlier run and waits in draft pull request{f.openPr?.num ? ` #${f.openPr.num}` : ''}. This run filed no second fix task.
+                  Already fixed in draft PR{f.openPr?.num ? ` #${f.openPr.num}` : ''} from an earlier run. No second task filed.
                 </p>
               </div>
               <div className="fix-actions">

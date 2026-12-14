@@ -174,7 +174,7 @@ export default async function RunPage({
         <section aria-label="Findings">
           {t.findings.length ? (
             <>
-              <p className="tab-lede muted small">Each finding is a request that got in on a copy of this deploy, worst first. Checks that did not get in are listed at the end, not raised.</p>
+              <p className="tab-lede muted small">Only requests that got in, worst first.</p>
               {[...t.findings]
                 .sort((a, b) => rankOf(a.id) - rankOf(b.id) || a.id.localeCompare(b.id))
                 .map((f, i) => <FindingCard key={f.id} f={f} t={t} first={i === 0} />)}

@@ -70,9 +70,9 @@ export function Proof({ live, samples }: { live: Trace[]; samples: Trace[] }) {
       <Row name="After the fix" side={p.after} before={false} />
       <div className="proof-foot">
         <p className="small">
-          {fixer} wrote the fix{p.round ? ` in round ${p.round}` : ''}. The same request went to {copy} and did not get in
-          {p.flows.total ? `, and ${p.flows.ok} of ${p.flows.total} normal flows still pass` : ''}.
-          {p.verdict ? ` ${p.standIn ? 'A stand-in reviewer' : 'The reviewer agent'} ${p.verdict === 'PASS' ? 'passed it' : 'said it needs you'}.` : ''}
+          {fixer} fixed it{p.round ? ` in round ${p.round}` : ''}. Re-attacked on {copy}: blocked.
+          {p.flows.total ? ` ${p.flows.ok} of ${p.flows.total} normal flows pass.` : ''}
+          {p.verdict ? ` ${p.standIn ? 'Stand-in reviewer' : 'Reviewer agent'}: ${p.verdict === 'PASS' ? 'passed' : 'needs you'}.` : ''}
         </p>
         <p className="proof-actions">
           {p.pr ? (
