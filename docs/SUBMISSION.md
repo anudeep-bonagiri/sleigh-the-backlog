@@ -53,7 +53,7 @@ What happens on one deploy:
 Limits today:
 
 - One app is connected, `elf-orders`. The four attacks are written for it. Another app needs its own attacks and flow checks.
-- The worker runs on our laptop. The Droid SDK starts a local `droid` process, which a Vercel Function cannot host. A run only moves while the worker is running.
+- The worker runs on our Mac mini. The Droid SDK starts a local `droid` process, which a Vercel Function cannot host. A run only moves while the worker is running.
 
 Credit: the idea follows Antibody (HackHarvard 2026, Factory Droid SDK prize). What is new here: it runs on every deploy instead of on a pasted URL; every handoff is a Vercel Board task claimed by its own profile; the attacks run against a Vercel Sandbox copy, never the live app; a second Droid reviews each fix; the owner can steer a fix by replying in its thread; and a hole with an open pull request is not filed again.
 
@@ -100,7 +100,7 @@ The "Run a scan on the demo shop" button on the site submits this input. A push 
 6. Optional: https://riposte-security.vercel.app/tour walks through the latest run in 3D, one room per step, built from the same run records.
 7. Optional check by hand. Open https://elf-orders.vercel.app/api/admin/export signed out. That request is attack A2. Then open the same path on the Preview of the A2 fix.
 
-A new scan needs our worker, which runs on our laptop. It stays on through judging on Dec 13. If a new run sits at Queued, the worker is off: open a finished run instead. Holes that already have an open draft pull request are not filed again, so a new scan of `main` finds the three holes but does not open new pull requests for them while #4 to #6 are open.
+A new scan needs our worker, which runs on our Mac mini. It stays on through judging on Dec 13. If a new run sits at Queued, the worker is off: open a finished run instead. Holes that already have an open draft pull request are not filed again, so a new scan of `main` finds the three holes but does not open new pull requests for them while #4 to #6 are open.
 
 ## Expected result
 
