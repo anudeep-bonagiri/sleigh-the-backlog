@@ -8,9 +8,13 @@ Project Name: Riposte
 
 Description:
 
-We built Riposte for people who ship to Vercel fast, often with AI-written code, and don't have anyone checking security. Every time the app deploys, Riposte boots a copy in a Vercel Sandbox and tries to break into it. When an attack works (in our demo shop, bob can open alice's order with her address), it goes on Vercel Board as a fix task. A Factory Droid writes the patch, we run the same attack against a fresh build of it, a second Droid reviews the diff, and you get a draft PR with the before and after. You decide whether to merge.
+We built Riposte for people who ship to Vercel fast, often with AI-written code (slop), and don't have anyone checking security. Every time the app deploys, Riposte boots a copy in a Vercel Sandbox and tries to break into it. When an attack works (in our demo shop, bob can open alice's order with her address), a Factory Droid writes the patch, we run the same attack against a fresh build, a second Droid reviews the diff, and you get a draft PR with the before and after. Nothing ships until you merge it.
 
-On the demo shop, 3 attacks got in on a deploy that built fine. One run later none did, all 5 normal flows still worked, and the first PR was up 3.2 minutes after the scan started.
+Every handoff is a Vercel Board task. The deploy webhook creates a scan task. The scanner claims it and files a fix task for each hole. The patch Droid claims the fix, then the review Droid claims the review, then the publisher opens the draft PR, and the task waits for you: merge it, or reply on the task to steer the Droid.
+
+From Factory we used the Droid SDK (@factory/droid-sdk). The patch Droid is a createSession() session inside a git worktree that may only edit files there. The review Droid runs our custom droid, evidence-check (.factory/droids/evidence-check.md), with read-only tools.
+
+When we tested it, 3 vulnerabilities were found. All 3 fixes held when we ran the same attacks again, and each one is waiting in its own draft PR (#4 to #6). All 5 normal flows still worked, and the first PR was up 3.2 minutes after the scan started.
 
 Challenges: Best use of Vercel Board (0:39 in the video) and Best use of Factory Primitives (0:54).
 
