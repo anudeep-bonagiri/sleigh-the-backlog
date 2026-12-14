@@ -73,6 +73,6 @@ Demo shop (fake data, broken on purpose): https://elf-orders.vercel.app
 1:18 The draft PR
 1:29 The numbers
 
-Best use of Vercel Board: 0:39
-Best use of Factory Primitives: 0:54
+Best use of Vercel Board: 0:38
+Best use of Factory Primitives: 0:45
 ```

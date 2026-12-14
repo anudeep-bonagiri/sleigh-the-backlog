@@ -16,7 +16,7 @@ From Factory we used the Droid SDK (@factory/droid-sdk). The patch Droid is a cr
 
 When we tested it, 3 vulnerabilities were found. All 3 fixes held when we ran the same attacks again, and each one is waiting in its own draft PR (#4 to #6). All 5 normal flows still worked, and the first PR was up 3.2 minutes after the scan started.
 
-Challenges: Best use of Vercel Board (0:39 in the video) and Best use of Factory Primitives (0:54).
+Challenges: Best use of Vercel Board (0:38 in the video) and Best use of Factory Primitives (0:45).
 
 Public Deployed URL: https://riposte-security.vercel.app
 
