@@ -24,7 +24,7 @@ Expected result: the scan reports that 3 of 3 attacks got in. A Factory Droid wr
 the same attack runs again against a fresh build of the fix. A fix that holds shows "blocked" under After and
 gets a "Draft PR" link. If no fix holds after 3 rounds, the row says "asked the owner". Riposte never merges.
 
-A run only moves while our worker is running. The worker runs on a laptop (see `PLAN.md` section 3). If your
+A run only moves while our worker is running. The worker runs on our Mac mini (see `PLAN.md` section 3). If your
 run shows 0 of 0 and a single "Deploy received" row, the worker has not claimed it yet. A run that finished:
 https://riposte-security.vercel.app/runs/[run-id]
 
