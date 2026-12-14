@@ -2,6 +2,27 @@
 
 Sleigh the Backlog (Vercel x Factory), Dec 13 2026. Each section below is one field of the form, ready to paste. Text in square brackets still needs a value. The last section is a checklist for the team and does not go in the form.
 
+## The form (community.vercel.com, final copy)
+
+Project Name: Riposte
+
+Description:
+
+We built Riposte for people who ship to Vercel fast, often with AI-written code, and don't have anyone checking security. Every time the app deploys, Riposte boots a copy in a Vercel Sandbox and tries to break into it. When an attack works (in our demo shop, bob can open alice's order with her address), it goes on Vercel Board as a fix task. A Factory Droid writes the patch, we run the same attack against a fresh build of it, a second Droid reviews the diff, and you get a draft PR with the before and after. You decide whether to merge.
+
+On the demo shop, 3 attacks got in on a deploy that built fine. One run later none did, all 5 normal flows still worked, and the first PR was up 3.2 minutes after the scan started.
+
+Challenges: Best use of Vercel Board (1:10 in the video) and Best use of Factory Primitives (1:10).
+
+Public Deployed URL: https://riposte-security.vercel.app
+
+Social links:
+1. YouTube video
+2. https://github.com/anudeep-bonagiri/sleigh-the-backlog
+3. https://github.com/anudeep-bonagiri/elf-orders/pull/4
+4. https://github.com/anudeep-bonagiri/elf-orders/pull/7
+5. https://riposte-security.vercel.app/runs/r20261213-2215-afw9
+
 ## Elevator line
 
 Every time a web app deploys on Vercel, Riposte boots a copy of it in a Vercel Sandbox and attacks the copy. Each attack that gets in becomes a plan on Vercel Board: a fix task for a Factory Droid, a review task for a second Droid, and a publish task. A fix ships only after the same attack fails against a fresh build of it, and it reaches the owner as a draft pull request with the before and after evidence.

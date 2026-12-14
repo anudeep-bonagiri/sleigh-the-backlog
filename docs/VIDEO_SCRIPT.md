@@ -55,20 +55,21 @@ These are script times. Read the real timestamps off the final cut before they g
 Paste this. Fix the timestamps after the final cut.
 
 ```text
-Riposte attacks a copy of a Vercel app on every deploy. A Factory Droid fixes what got in, the same attack runs again on a fresh build, and a draft pull request opens only for a fix that held.
+Riposte tries to break into every deploy of a Vercel app, has a Factory Droid fix what got in, attacks the fix again, and opens a draft PR only if it held.
 
-Built today at Sleigh the Backlog (Vercel x Factory), Dec 13 2026.
-Live: https://riposte-security.vercel.app
-Sample app (fake data): https://elf-orders.vercel.app
+Built at Sleigh the Backlog (Vercel x Factory), San Francisco, Dec 13 2026.
+Site: https://riposte-security.vercel.app
+Code: https://github.com/anudeep-bonagiri/sleigh-the-backlog
+Demo shop (fake data, broken on purpose): https://elf-orders.vercel.app
 
-0:00 The hole: Bob reads Alice's order
-0:15 The same hole, before and after
-0:30 A deploy files a scan task on Vercel Board
-0:50 The commit boots in a Vercel Sandbox and the attacks run
-1:10 A plan of Board tasks: a Droid fix, then the re-attack
-1:35 The reviewer Droid passes it, the publisher opens the pull request
-1:55 Draft pull request, Preview, a person merges
-2:20 The numbers from the run record
+0:00 Bob opens Alice's order
+0:15 Same request, before and after the fix
+0:30 A push files a scan task on Vercel Board
+0:50 The deploy boots in a Sandbox and gets attacked
+1:10 Fix task, Droid patch, re-attack
+1:35 Reviewer Droid passes it, the PR opens
+1:55 The draft PR and its Preview
+2:20 Numbers from the run
 
 Best use of Vercel Board: 1:10
 Best use of Factory Primitives: 1:10
