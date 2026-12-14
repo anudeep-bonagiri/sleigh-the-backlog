@@ -21,11 +21,11 @@ Challenges: Best use of Vercel Board (0:38 in the video) and Best use of Factory
 Public Deployed URL: https://riposte-security.vercel.app
 
 Social links:
-1. YouTube video
+1. https://www.youtube.com/watch?v=d3qcrPDnUW8 (final cut, 1:36)
 2. https://github.com/anudeep-bonagiri/sleigh-the-backlog
 3. https://github.com/anudeep-bonagiri/elf-orders/pull/4
 4. https://github.com/anudeep-bonagiri/elf-orders/pull/7
-5. https://riposte-security.vercel.app/runs/r20261213-2215-afw9
+5. https://riposte-security.vercel.app/deck
 
 ## Elevator line
 
