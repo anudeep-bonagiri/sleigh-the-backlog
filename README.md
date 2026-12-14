@@ -1,4 +1,4 @@
-# Sleigh the Backlog: security factory
+# Riposte: a deploy-time security factory
 
 Vercel x Factory hackathon, San Francisco, Dec 13 2026. Submissions close 5:45 PM PT.
 
