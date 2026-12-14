@@ -186,7 +186,7 @@ function durationMs(d: string): number {
 class CliBoard implements Board {
   private sawClaim = false;
   // The CLI can take ~30 s a call on a slow network; a hung call is killed after timeoutMs.
-  private async run(args: string[], input?: string, timeoutMs = 180_000): Promise<{ ok: boolean; json: any; reason?: string; raw: string }> {
+  private async run(args: string[], input?: string, timeoutMs = 60_000): Promise<{ ok: boolean; json: any; reason?: string; raw: string }> {
     log(`RUN board   vercel ${showArgv(args)}`);
     // Telemetry off: one less subprocess that can keep the CLI's stdout open after the work is done.
     const r = await exec('vercel', args, { input, timeoutMs, env: { VERCEL_TELEMETRY_DISABLED: '1' } });

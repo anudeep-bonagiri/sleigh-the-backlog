@@ -53,7 +53,14 @@ export async function record(
     // 20 s per try, two tries: one slow write must never stall the run (a put once hung for 5 minutes).
     for (let attempt = 1; ; attempt++) {
       try {
-        await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken, abortSignal: AbortSignal.timeout(20_000), ...(kind === 'pr' ? { cacheControlMaxAge: 60 } : {}) });
+        // The abort signal alone did not free a put stuck on a dropped connection (4:14 PM), so race a timer too.
+        let timer: NodeJS.Timeout | undefined;
+        const hang = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('blob put took over 20 s')), 20_000); });
+        try {
+          await Promise.race([put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', token: config.blobToken, abortSignal: AbortSignal.timeout(20_000), ...(kind === 'pr' ? { cacheControlMaxAge: 60 } : {}) }), hang]);
+        } finally {
+          clearTimeout(timer);
+        }
         return;
       } catch (e) {
         if (attempt >= 2) throw e;
