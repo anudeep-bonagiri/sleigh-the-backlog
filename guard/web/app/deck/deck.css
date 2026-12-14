@@ -31,7 +31,6 @@
 .deck .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(127, 127, 127, 0.18); }
 .deck .progress span { display: block; height: 100%; background: var(--cran); transition: width 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .deck .stage.st-red .progress span { background: #fff; }
-.deck .tri { display: inline-block; vertical-align: -1px; }
 
 /* Build-in */
 .deck .a { opacity: 0; animation: dk-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--d, 0) * 140ms + 250ms); }
@@ -57,22 +56,12 @@
 .deck .t-black .brandline { color: #A1A1A1; }
 .deck .t-black .brandline .tri { color: #fff; }
 
-/* Snow, stars, moon, sleigh */
-.deck .snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
-.deck .snow i { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation-name: dk-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
-@keyframes dk-fall { from { transform: translate(0, -20px); } to { transform: translate(var(--drift), 930px); } }
-.deck .stars { position: absolute; inset: 0; width: 1600px; height: 900px; pointer-events: none; }
-.deck .stars path { animation: dk-twinkle 2.4s ease-in-out infinite alternate; opacity: 0.25; }
-@keyframes dk-twinkle { to { opacity: 1; } }
-.deck .moon { position: absolute; left: 820px; top: 60px; width: 250px; height: 250px; opacity: 0; animation: dk-fade 1.2s ease 0.2s forwards; }
-.deck .sleigh { position: absolute; left: 610px; top: 130px; width: 600px; height: 167px; color: var(--cran-deep); z-index: 1; overflow: visible; }
-.deck .sleigh .trail { animation: dk-trail 1.4s ease-in-out infinite alternate; }
-@keyframes dk-trail { from { opacity: 1; } to { opacity: 0.2; } }
-.deck .sleigh.fly-in { animation: dk-fly-in 5s cubic-bezier(0.15, 0.6, 0.25, 1) both, dk-bob 3s ease-in-out 5s infinite; }
-@keyframes dk-fly-in { from { transform: translate(-1500px, 230px) rotate(-6deg); } to { transform: rotate(-6deg); } }
-@keyframes dk-bob { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(-6deg) translateY(-14px); } }
-.deck .sleigh.fly-away { animation: dk-cross 10s linear infinite; }
-@keyframes dk-cross { from { transform: translate(-1500px, 260px) rotate(-9deg); } to { transform: translate(1300px, -260px) rotate(-9deg); } }
+/* Shared pieces (festive.css): placement on the 1600 x 900 stage */
+.deck { --fx-mono: var(--font-deck-mono); --fx-fall: 930px; }
+.deck .fx-moon { position: absolute; left: 820px; top: 60px; width: 250px; height: 250px; }
+.deck .fx-sleigh { position: absolute; left: 610px; top: 130px; width: 600px; height: 167px; z-index: 1; }
+.deck .fx-stars { width: 1600px; height: 900px; }
+.deck .cover-term { width: 620px; flex: none; }
 
 /* Cover and end */
 .deck .cover { position: absolute; inset: 0; padding: 96px 100px 104px; display: flex; align-items: flex-end; gap: 64px; z-index: 3; }
@@ -85,28 +74,6 @@
 .deck .end h1 { font-size: 220px; }
 .deck .end-sm { font: 500 22px var(--font-deck-mono), monospace; color: var(--pink); }
 .deck .end-made { font-size: 22px; color: var(--pink); display: inline-flex; gap: 10px; align-items: center; margin-top: 10px; }
-
-/* Terminal (Vercel style) */
-.deck .term { width: 620px; flex: none; background: #0A0A0A; border: 1px solid #333; border-radius: 18px; box-shadow: 0 40px 80px rgba(70, 4, 22, 0.5); overflow: hidden; }
-.deck .term-top { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid #222; }
-.deck .term-top i { width: 12px; height: 12px; border-radius: 50%; background: #333; }
-.deck .term-top i:nth-child(1) { background: #ff5f57; } .deck .term-top i:nth-child(2) { background: #febc2e; } .deck .term-top i:nth-child(3) { background: #28c840; }
-.deck .term-top span { margin-left: 12px; font: 500 15px var(--font-deck-mono), monospace; color: #888; display: inline-flex; gap: 8px; align-items: center; }
-.deck .term-body { padding: 18px 22px 22px; font: 400 19px/1.65 var(--font-deck-mono), monospace; color: #EDEDED; min-height: 330px; }
-.deck .ln { display: flex; gap: 12px; opacity: 0; animation: dk-ln 0.25s ease-out both; animation-delay: calc(var(--t) * 1s); white-space: nowrap; }
-@keyframes dk-ln { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
-.deck .ln .pfx { color: #888; }
-.deck .ln.ok .pfx, .deck .ln.ok { color: var(--mint); }
-.deck .ln.rp .pfx { color: var(--hot-dark); font-weight: 600; }
-.deck .ln .dim { color: #888; }
-.deck .ln.bad, .deck .ln.good { padding-left: 24px; }
-.deck .ln.bad { color: #FF8A8A; }
-.deck .ln.good { color: var(--mint); }
-.deck .ln.bad b, .deck .ln.good b { padding: 0 8px; border-radius: 6px; color: #000; font-weight: 600; }
-.deck .ln.bad b { background: #FF6B6B; }
-.deck .ln.good b { background: var(--mint); }
-.deck .caret { display: inline-block; width: 11px; height: 22px; background: #EDEDED; vertical-align: -4px; animation: dk-blink 1s steps(2) infinite; }
-@keyframes dk-blink { 50% { opacity: 0; } }
 
 /* Problem */
 .deck .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 60px; }
@@ -142,7 +109,7 @@
 .deck .track { display: flex; align-items: center; }
 .deck .node { width: 112px; height: 112px; flex: none; border-radius: 50%; background: var(--cran); display: flex; align-items: center; justify-content: center; color: #fff; animation: dk-beat 3.6s ease-out infinite; animation-delay: calc(var(--i) * 0.45s + 2.6s); }
 @keyframes dk-beat { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 138, 0.75); transform: scale(1); } 8% { transform: scale(1.08); } 20% { box-shadow: 0 0 0 26px rgba(255, 107, 138, 0); transform: scale(1); } 100% { box-shadow: 0 0 0 0 rgba(255, 107, 138, 0); } }
-.deck .ico { width: 58px; height: 58px; }
+.deck .fx-ico { width: 58px; height: 58px; }
 .deck .link { flex: 1; height: 6px; margin: 0 10px; border-radius: 3px; background: var(--cran); transform-origin: 0 50%; animation: dk-grow 0.4s ease-out both; animation-delay: calc(var(--i) * 0.3s + 0.8s); position: relative; overflow: visible; }
 .deck .link::after { content: ''; position: absolute; top: -4px; left: 0; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px #fff; opacity: 0; animation: dk-run 3.6s linear infinite; animation-delay: calc(var(--i) * 0.45s + 2.8s); }
 @keyframes dk-run { 0% { left: 0; opacity: 0; } 4% { opacity: 1; } 14% { left: calc(100% - 14px); opacity: 1; } 18%, 100% { left: calc(100% - 14px); opacity: 0; } }
@@ -257,5 +224,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .deck *, .deck *::before, .deck *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
-  .deck .snow, .deck .pk, .deck .link::after { display: none; }
+  .deck .pk, .deck .link::after { display: none; }
 }

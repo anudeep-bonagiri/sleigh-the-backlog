@@ -1,25 +1,32 @@
+import { Schibsted_Grotesk } from 'next/font/google';
 import Link from 'next/link';
-import { NAME } from '@/lib/brand';
+import { NAME, VIDEO_URL } from '@/lib/brand';
 import { AutoRefresh } from './auto-refresh';
+import { DeployLog, Moon, Sleigh, Snow, Stars, StepIcon, Tri } from './festive';
+import { PlayWhenSeen } from './play-when-seen';
 import { LocalTime } from './local-time';
 import { Proof } from './proof';
 import { loadRuns } from './run-data';
 import { TotalsStrip } from './totals';
 import { StatusDot } from './status';
 import { duration, runStatus, shortRef, startedBy, type Trace } from './trace';
+import './landing.css';
+
+// Headings on the home page use the Santa in the Chat display face, at 800 and 900.
+const display = Schibsted_Grotesk({ subsets: ['latin'], weight: ['800', '900'], variable: '--font-display' });
 
 export const dynamic = 'force-dynamic';
 
 const SHOWN = 5;
 
 // The same six stages as the stepper on a run page.
-const HOW: { title: string }[] = [
-  { title: 'Boot copy' },
-  { title: 'Attack' },
-  { title: 'Fix' },
-  { title: 'Re-attack' },
-  { title: 'Review' },
-  { title: 'Draft PR' },
+const HOW: [icon: string, title: string, line: string][] = [
+  ['copy', 'Boot a copy', 'The deploy, cloned into a Vercel Sandbox and started.'],
+  ['attack', 'Attack', 'Plain code sends the requests a bad user would.'],
+  ['fix', 'Fix', 'A Factory Droid patches the code in a git worktree.'],
+  ['again', 'Re-attack', 'The same attack runs on a fresh build of the fix.'],
+  ['review', 'Review', 'A read-only Droid checks the diff against the evidence.'],
+  ['pr', 'Draft PR', 'Before and after, in a draft PR. You merge.'],
 ];
 
 // The muted line under a run id: why it stopped, what it is doing, or how it started.
@@ -91,35 +98,81 @@ export default async function Home() {
   const runs = live.length ? live.slice(0, SHOWN) : samples;
   const anyActive = live.some((t) => t.active);
   return (
-    <main className="wrap">
-      <section className="hero" aria-label={NAME}>
-        <h1 className="pitch">{NAME} attacks every deploy, fixes what got in, and proves it.</h1>
-        <section aria-labelledby="how-h" id="how" className="flow">
-          <h2 id="how-h" className="sr-only">How it works</h2>
-          <ol className="flow-steps">
-            {HOW.map((s, i) => (
-              <li key={s.title} style={{ '--i': i } as React.CSSProperties}>
-                <span className="flow-dot" aria-hidden="true">{i + 1}</span>
-                <p className="flow-title">{s.title}</p>
+    <main className={`lp ${display.variable}`}>
+      <section className="lp-hero" aria-label={NAME}>
+        <Stars />
+        <Moon className="lp-moon" />
+        <Sleigh className="lp-sleigh fly-in" />
+        <Snow n={60} />
+        <div className="wrap lp-hero-in">
+          <div className="lp-copy">
+            <p className="lp-kicker"><Tri size={15} /> Vercel x Factory, Sleigh the Backlog</p>
+            <h1 className="lp-title">{NAME}</h1>
+            <p className="lp-sub">Attacks every deploy. Fixes what got in. Proves it.</p>
+            <div className="lp-ctas">
+              <a className="lp-btn" href={VIDEO_URL} target="_blank" rel="noopener noreferrer">Watch the 1:36 demo</a>
+              <a className="lp-more" href="#proof">See the latest proof</a>
+            </div>
+          </div>
+          <DeployLog className="lp-term" />
+        </div>
+      </section>
+
+      <div className="wrap">
+        <section id="proof" className="lp-sec" aria-labelledby="proof-h">
+          <h2 id="proof-h" className="lp-h2">Same request, before and after the fix.</h2>
+          <Proof live={live} samples={samples} />
+          <TotalsStrip live={live} />
+        </section>
+      </div>
+
+      <PlayWhenSeen id="how" className="lp-how" label="How it works">
+        <div className="wrap">
+          <h2 className="lp-h2">Every deploy. Six steps. <span className="hot">No person until the merge.</span></h2>
+          <ol className="lp-pipe">
+            {HOW.map(([icon, title, line], i) => (
+              <li key={title} className="lp-step" style={{ '--i': i } as React.CSSProperties}>
+                <span className="lp-node"><StepIcon name={icon} /></span>
+                <span className="lp-step-t">{title}</span>
+                <span className="lp-step-d">{line}</span>
               </li>
             ))}
           </ol>
-        </section>
-        <Proof live={live} samples={samples} />
-        <TotalsStrip live={live} />
-      </section>
+          <div className="lp-built">
+            <div className="lp-col">
+              <p className="lp-col-h"><Tri size={16} /> Vercel</p>
+              <ul>
+                <li><b>Sandbox</b> boots every copy we attack</li>
+                <li><b>Board</b> carries every handoff as a task</li>
+                <li><b>Blob</b> keeps each run&apos;s record</li>
+                <li><b>Deploy webhooks</b> start a run</li>
+              </ul>
+            </div>
+            <div className="lp-col">
+              <p className="lp-col-h">Factory</p>
+              <ul>
+                <li><b>Droid SDK</b> runs the patch Droid, which may only edit inside its worktree</li>
+                <li><b>Custom droid</b> evidence-check runs the review, read-only</li>
+                <li><b>Models</b> claude-sonnet-5-5 first, claude-opus-5-5 if a fix fails</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </PlayWhenSeen>
 
-      <section aria-labelledby="runs-h" id="runs">
-        <h2 id="runs-h">Recent runs</h2>
-        {failed ? <p className="note">The live run records could not be read just now. The sample runs below still open.</p> : null}
-        {!live.length && !failed ? <p className="muted small">No live run is recorded yet. These two are sample runs.</p> : null}
-        <ol className="runs">
-          {runs.map((t) => (
-            <RunRow key={t.id} t={t} now={now} />
-          ))}
-        </ol>
-        {live.length > SHOWN ? <p className="muted small">The latest {SHOWN} of {live.length} runs.</p> : null}
-      </section>
+      <div className="wrap">
+        <section aria-labelledby="runs-h" id="runs" className="lp-sec">
+          <h2 id="runs-h" className="lp-h2">Recent runs</h2>
+          {failed ? <p className="note">The live run records could not be read just now. The sample runs below still open.</p> : null}
+          {!live.length && !failed ? <p className="muted small">No live run is recorded yet. These two are sample runs.</p> : null}
+          <ol className="runs">
+            {runs.map((t) => (
+              <RunRow key={t.id} t={t} now={now} />
+            ))}
+          </ol>
+          {live.length > SHOWN ? <p className="muted small">The latest {SHOWN} of {live.length} runs.</p> : null}
+        </section>
+      </div>
 
       {anyActive ? <AutoRefresh everyMs={8000} /> : null}
     </main>

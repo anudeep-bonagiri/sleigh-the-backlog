@@ -1,0 +1,48 @@
+/* Shared winter pieces (festive.tsx). Pages place and size them; this file only draws and moves them.
+   Mono text uses --fx-mono when a page sets it (the deck uses Geist Mono), else the site mono. */
+.fx-snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.fx-snow i { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation-name: fx-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
+@keyframes fx-fall { from { transform: translate(0, -20px); } to { transform: translate(var(--drift), var(--fx-fall, 930px)); } }
+.fx-stars { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fx-stars path { opacity: 0.25; animation: fx-twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes fx-twinkle { to { opacity: 1; } }
+.fx-moon { opacity: 0; animation: fx-fade 1.2s ease 0.2s forwards; }
+@keyframes fx-fade { to { opacity: 1; } }
+.fx-sleigh { color: #6E0B24; overflow: visible; }
+.fx-sleigh .trail { animation: fx-trail 1.4s ease-in-out infinite alternate; }
+@keyframes fx-trail { from { opacity: 1; } to { opacity: 0.2; } }
+.fx-sleigh.fly-in { animation: fx-fly-in 5s cubic-bezier(0.15, 0.6, 0.25, 1) both, fx-bob 3s ease-in-out 5s infinite; }
+@keyframes fx-fly-in { from { transform: translate(-1500px, 230px) rotate(-6deg); } to { transform: rotate(-6deg); } }
+@keyframes fx-bob { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(-6deg) translateY(-14px); } }
+.fx-sleigh.fly-away { animation: fx-cross 10s linear infinite; }
+@keyframes fx-cross { from { transform: translate(-1500px, 260px) rotate(-9deg); } to { transform: translate(1300px, -260px) rotate(-9deg); } }
+
+/* The deploy log, Vercel style */
+.fx-term { background: #0A0A0A; border: 1px solid #333; border-radius: 18px; box-shadow: 0 40px 80px rgba(70, 4, 22, 0.5); overflow: hidden; text-align: left; }
+.fx-term-top { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid #222; }
+.fx-term-top i { width: 12px; height: 12px; border-radius: 50%; background: #333; }
+.fx-term-top i:nth-child(1) { background: #ff5f57; }
+.fx-term-top i:nth-child(2) { background: #febc2e; }
+.fx-term-top i:nth-child(3) { background: #28c840; }
+.fx-term-top span { margin-left: 12px; font: 500 15px var(--fx-mono, var(--mono)); color: #888; display: inline-flex; gap: 8px; align-items: center; }
+.fx-term-body { padding: 18px 22px 22px; font: 400 19px/1.65 var(--fx-mono, var(--mono)); color: #EDEDED; min-height: 330px; }
+.fx-term .ln { display: flex; gap: 12px; opacity: 0; animation: fx-ln 0.25s ease-out both; animation-delay: calc(var(--t) * 1s); white-space: nowrap; }
+@keyframes fx-ln { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+.fx-term .pfx { color: #888; flex: none; }
+.fx-term .ln.ok, .fx-term .ln.ok .pfx { color: #3ECF8E; }
+.fx-term .ln.rp .pfx { color: #FF6B8A; font-weight: 600; }
+.fx-term .dim { color: #888; }
+.fx-term .ln.bad, .fx-term .ln.good { padding-left: 24px; }
+.fx-term .ln.bad { color: #FF8A8A; }
+.fx-term .ln.good { color: #3ECF8E; }
+.fx-term .ln.bad b, .fx-term .ln.good b { padding: 0 8px; border-radius: 6px; color: #000; font-weight: 600; }
+.fx-term .ln.bad b { background: #FF6B6B; }
+.fx-term .ln.good b { background: #3ECF8E; }
+.fx-term .caret { display: inline-block; width: 11px; height: 22px; background: #EDEDED; vertical-align: -4px; animation: fx-blink 1s steps(2) infinite; }
+@keyframes fx-blink { 50% { opacity: 0; } }
+.tri { display: inline-block; vertical-align: -1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-snow { display: none; }
+  .fx-stars path, .fx-sleigh, .fx-sleigh .trail, .fx-moon, .fx-term .ln, .fx-term .caret { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}
