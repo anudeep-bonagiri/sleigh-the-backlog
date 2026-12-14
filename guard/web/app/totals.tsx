@@ -49,7 +49,7 @@ function Tile({ label, tone, value, n }: { label: string; tone?: 'green' | 'ambe
       <dd className="tile-num">
         {n === undefined ? value : (
           <>
-            <span className="count" style={{ '--to': n } as React.CSSProperties} aria-hidden="true" />
+            <span className="countup" style={{ '--to': n } as React.CSSProperties} aria-hidden="true" />
             <span className="sr-only">{value}</span>
           </>
         )}

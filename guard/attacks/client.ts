@@ -37,8 +37,8 @@ export class Target {
     const headers: Record<string, string> = { ...this.headers, accept: "application/json, text/html" };
     if (init.session) headers.cookie = init.session.cookie;
     if (init.body !== undefined) headers["content-type"] = "application/json";
-    // One retry when a request hangs or the connection drops: a fresh Sandbox URL sometimes stalls on
-    // its first connection. A second failure throws, and the caller counts the check as not passed.
+    // Two retries when a request hangs or the connection drops: a fresh Sandbox URL sometimes stalls on
+    // its first connections (a scan at 3:52 PM lost both of two 15 s tries). A third failure throws.
     let res: Response;
     for (let attempt = 1; ; attempt++) {
       try {
@@ -52,7 +52,7 @@ export class Target {
         break;
       } catch (e) {
         const name = (e as Error)?.name;
-        if (attempt >= 2 || !(name === "TimeoutError" || name === "AbortError" || name === "TypeError")) throw e;
+        if (attempt >= 3 || !(name === "TimeoutError" || name === "AbortError" || name === "TypeError")) throw e;
       }
     }
     const text = await res.text();
